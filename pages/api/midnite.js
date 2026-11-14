@@ -440,7 +440,7 @@ async function resolveAccount(userId, accountId) {
 // "diagnostics" is read-only and admin-only (checked in its case); it is allowed here so an admin can capture
 // raw data for a site someone shared with them.
 // Generator registers the app may write: GEN_WRITABLE, shared with writeShadow() in lib/midniteServer.js.
-const SHARED_ALLOWED = new Set(["sites", "status", "flow", "flowrt", "day", "dayexcel", "month", "year", "logsearch", "logview", "diagnostics"]);
+const SHARED_ALLOWED = new Set(["sites", "status", "flow", "flowrt", "day", "dayexcel", "month", "year", "logsearch", "logview", "diagnostics", "sitemode"]);
 // Reject requests for serials/sites outside what's actually shared with the viewer.
 async function assertSharedScope(auth, accountId, sharedSites, action, body) {
   if (action === "sites") return;
@@ -1494,6 +1494,26 @@ export default async function handler(req, res) {
           } catch (e) { out[label] = "ERR " + e.message.slice(0, 90); }
         }
         return res.json(out);
+      }
+      case "sitemode": {
+        // Read-only: is this site off-grid (2100 Work Mode = 3), and where does the generator connect
+        // (213F = 1 grid terminals; 2122 = 1 gen port set to Generator)? Off-grid = every "grid" reading is the
+        // generator. The AutoId is resolved from the serial on the server (never trusted from the client).
+        const { sn } = req.body || {};
+        if (!sn) return res.status(400).json({ error: "sn required" });
+        const { sites } = await loadSitesCached(auth, acct.id);
+        let aid = null;
+        for (const s of sites) for (const g of (s.GoodsID || [])) if (g && typeof g === "object" && g.GoodsID === sn && g.AutoID) aid = String(g.AutoID);
+        if (!aid) return res.json({ sn, known: false });
+        const rb = { AutoId: aid, ModbusArr: JSON.stringify(["2100", "213F", "2122"]), Force: 1 }; rb.sign = makeSign(rb);
+        let r;
+        try { r = await midnitePost("/Eagle/v1/Inverterapi/readDeviceShadow_RA_New_AutoID", rb, auth.token); }
+        catch (e) { return res.json({ sn, known: false, err: e.message }); }
+        const d = r?.data?.data || {};
+        const num = (v) => (v == null || v === "" ? null : Number(v));
+        const mode = num(d["2100"]), loc = num(d["213F"]), port = num(d["2122"]);
+        return res.json({ sn, known: mode != null, offGrid: mode == null ? null : mode === 3, workMode: mode,
+          genOnGridTerminals: loc == null ? null : loc === 1, genPort: port });
       }
       case "readsettings": {
         // Full inverter settings read: trigger readDeviceShadow_RA_New_AutoID over the Modbus

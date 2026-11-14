@@ -2,6 +2,14 @@
 
 Midnite Sentinel follows the HIG rollout in `docs/hig/audit.md`: one version per phase.
 
+## 1.2.22 (2026-11-14): Off-grid sites show "Generator", not "Grid"
+
+- On an off-grid site (inverter Work Mode = Off Grid), everything the cloud reports as "grid" is the generator.
+  The app now reads the Work Mode once per site and relabels: Day/Month/Year legends and tooltips say Generator,
+  the summary says "From generator" (Exported and Net drop out when there is no export), the Live tiles, the
+  inverter detail card and the power-flow corner node say Generator, and a separate gen-port reading is folded
+  into that node instead of showing twice. Grid-tied sites are unchanged.
+
 ## 1.2.21 (2026-11-13): Generator legs show the whole stack
 
 - Generator card: Gen L1/L2 amps and watts are now the total of every inverter at the site (each inverter only

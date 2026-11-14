@@ -495,6 +495,17 @@ diagonal). Moving dots (CSS `flowdash` keyframes, `.flow-anim`/`.flow-rev`); **d
   5-min status — old-but-correct over new-but-invalid. Only the cold start (before any complete live snapshot)
   uses the 5-min status.
 
+## Off-grid sites: "grid" = generator (1.2.22)
+On an off-grid site the cloud reports generator power and energy in the GRID fields (day feed `powerFromGrid`,
+status `grid.netW`, rollup `powerFromGrid`; seen at OffTheHook: 29 kWh "Imported", 0 exported). Proxy action
+**`sitemode` {sn}** (read-only, allowed for shared viewers, AutoId resolved server-side) reads `2100`/`213F`/`2122`
+and returns `{known, offGrid (2100==3), workMode, genOnGridTerminals, genPort}`. The Dashboard reads it once per site
+(first inverter with an AutoId; cached in `sessionStorage.midnite_sitemode:<sn>`) and provides
+`GridSrcContext` `{gen}`; components call `useGridSrc()` -> `{gen, name, imported, icon}`. Relabels only, no
+recoloring: Day/Month/Year legend + Day tooltip + line name, SummaryStrip ("From generator", Exported/Net hidden when
+off-grid with 0 export), SiteHero, InverterCard, InverterDetailPanel, LifetimePanel, FlowDiagram (grid corner =
+Generator, `flow.gen` folded in, separate gen node hidden). Harness: `UI_OFFGRID=1 bash scripts/ui-check/run.sh`.
+
 ## Inverter Selector — focus-then-subset
 `selectedSns` (array), defaults to all. **Tap behavior** (`toggleInv`): when *all* are selected (the default
 aggregate), the first tap **focuses** to just that inverter; once narrowed to a subset, taps add/remove to build

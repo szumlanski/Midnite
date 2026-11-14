@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, createContext, useContext } from "react";
 import Head from "next/head";
 import { supabase, supabaseReady } from "../lib/supabaseClient";
 import { AreaChart, Area, BarChart, Bar, ComposedChart, Line, Brush, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceArea } from "recharts";
@@ -1614,14 +1614,24 @@ function StatTile({label, value, color=MUTED, sub=null, icon=null, num, format, 
   );
 }
 
+// Off-grid sites (Work Mode 2100 = 3) have no utility: every "grid" reading the cloud reports is the generator.
+// Set per site by the Dashboard from the `sitemode` read; every grid label reads from here.
+const GridSrcContext = createContext({ gen: false });
+function useGridSrc() {
+  const { gen } = useContext(GridSrcContext);
+  return { gen, name: gen ? "Generator" : "Grid", imported: gen ? "From generator" : "Imported", icon: gen ? "generator" : "pylon" };
+}
+
 function SummaryStrip({produced, consumed, imported, exported, charged, discharged, netExported}) {
   const [openTip, setOpenTip] = useState(null);
+  const gs = useGridSrc();
+  const offGrid = gs.gen && !(exported>0);
   const items = [
     {label:"Produced", num:produced, color:CHART_PROD},
     {label:"Consumed", num:consumed, color:CHART_CONS},
-    {label:"Imported", num:imported, color:GRID_IN},
-    {label:"Exported", num:exported, color:GRID_OUT},
-    ...(netExported!=null?[{label: netExported>=0?"Net exported":"Net imported", num:Math.abs(netExported), color: netExported>=0?GRID_OUT:GRID_IN, tip:`Exported ${fmtE(exported)} − Imported ${fmtE(imported)} = ${netExported<0?"−":""}${fmtE(Math.abs(netExported))}`}]:[]),
+    {label:gs.imported, num:imported, color:GRID_IN},
+    ...(offGrid?[]:[{label:"Exported", num:exported, color:GRID_OUT}]),
+    ...(netExported!=null&&!offGrid?[{label: netExported>=0?"Net exported":"Net imported", num:Math.abs(netExported), color: netExported>=0?GRID_OUT:GRID_IN, tip:`Exported ${fmtE(exported)} − Imported ${fmtE(imported)} = ${netExported<0?"−":""}${fmtE(Math.abs(netExported))}`}]:[]),
     // Show the battery pair together whenever there's any battery activity, so Discharged never
     // silently drops out when its (often under-reported) energy register rounds to 0.
     ...((charged>0||discharged>0)?[
@@ -1649,6 +1659,7 @@ function SummaryStrip({produced, consumed, imported, exported, charged, discharg
 }
 
 function SiteHero({statuses, live=null, liveAt=null}) {
+  const gs = useGridSrc();
   const v = statuses.filter(s=>s?.ok&&s?.data);
   const updated = v.map(i=>i.data.inverter?.lastUpdateTime).filter(Boolean).sort().slice(-1)[0] || null;
   // Power "now" comes from the live 5s feed when available; energy-today tiles stay on the 5-min status.
@@ -1667,7 +1678,7 @@ function SiteHero({statuses, live=null, liveAt=null}) {
   const isExporting = totalGrid < -50;
   const isImporting = totalGrid > 50;
   const gridColor = isExporting ? GRID_OUT : isImporting ? GRID_IN : MUTED;
-  const gridLabel = isExporting ? "Exporting" : isImporting ? "Importing" : "Grid balanced";
+  const gridLabel = gs.gen ? (isImporting ? "Generator" : "Generator off") : isExporting ? "Exporting" : isImporting ? "Importing" : "Grid balanced";
   const tint = "rgba(255,255,255,0.72)";
   return (
     <div className="hero-card" style={{background:`linear-gradient(135deg,#FFFBEB,#FEF3C7)`,borderRadius:18,padding:"18px 18px 16px",marginBottom:16,border:`1px solid #FDE68A`,boxShadow:"0 2px 10px rgba(217,119,6,0.10)"}}>
@@ -1682,7 +1693,7 @@ function SiteHero({statuses, live=null, liveAt=null}) {
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
           <span className="ui-pill" style={{fontSize:FS.footnote,padding:"6px 12px",background:isExporting?"#DCFCE7":isImporting?"#FEE2E2":"#F1F5F9",border:`1px solid ${isExporting?"#86EFAC":isImporting?"#FECACA":"#E2E8F0"}`,color:textTone(gridColor)}}>
-            <Icon name="pylon"/>{gridLabel}{(isExporting||isImporting)&&<CountUp value={Math.abs(totalGrid)} format={v=>fmt(v)}/>}
+            <Icon name={gs.icon}/>{gridLabel}{(isExporting||isImporting)&&<CountUp value={Math.abs(totalGrid)} format={v=>fmt(v)}/>}
           </span>
           {gridFreq&&<span style={{fontSize:FS.caption,color:MUTED,fontWeight:500}}>{gridFreq.toFixed(2)} Hz</span>}
         </div>
@@ -1693,7 +1704,7 @@ function SiteHero({statuses, live=null, liveAt=null}) {
           value={Math.abs(totalBat)>10?null:"Idle"} num={Math.abs(totalBat)>10?Math.abs(totalBat):undefined} format={Math.abs(totalBat)>10?(v=>fmt(v)):undefined}
           color={totalBat>10?BATTERY:totalBat<-10?SOLAR:MUTED} sub={avgSoc!=null?`${avgSoc.toFixed(0)}% charged`:null}/>
         <StatTile tint={tint} icon="sun" label="Solar today" value={fmtE(totalToday)} color={TEXT}/>
-        {totalImpToday>0&&<StatTile tint={tint} icon="arrow-down" label="Imported today" value={fmtE(totalImpToday)} color={GRID_IN}/>}
+        {totalImpToday>0&&<StatTile tint={tint} icon="arrow-down" label={gs.gen?"Generator today":"Imported today"} value={fmtE(totalImpToday)} color={GRID_IN}/>}
         {totalExpToday>0&&<StatTile tint={tint} icon="arrow-up" label="Exported today" value={fmtE(totalExpToday)} color={GRID_OUT}/>}
         {avgSelfSuff!=null&&<StatTile tint={tint} icon="shield" label="Self-sufficient" value={`${avgSelfSuff.toFixed(0)}%`} color={MUTED}/>}
       </div>
@@ -1795,6 +1806,7 @@ function BatteryPanel({statuses}) {
 }
 
 function LifetimePanel({statuses}) {
+  const gs = useGridSrc();
   const v = statuses.filter(s=>s?.ok&&s?.data);
   if(!v.length) return null;
   const pvTotal  = v.reduce((s,i)=>s+(i.data.photovoltaic?.production?.total||0),0);
@@ -1808,7 +1820,7 @@ function LifetimePanel({statuses}) {
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(130px,1fr))",gap:8}}>
         <StatTile icon="sun" label="Solar produced" value={fmtE(pvTotal)} color={CHART_PROD}/>
         <StatTile icon="arrow-up" label="Exported" value={fmtE(expTotal)} color={GRID_OUT}/>
-        <StatTile icon="arrow-down" label="Imported" value={fmtE(impTotal)} color={GRID_IN}/>
+        <StatTile icon="arrow-down" label={gs.gen?"From generator":"Imported"} value={fmtE(impTotal)} color={GRID_IN}/>
         {loadTotal>0&&<StatTile icon="home" label="Home total" value={fmtE(loadTotal)} color={LOAD_C}/>}
       </div>
     </div>
@@ -2156,7 +2168,8 @@ function InverterCard({inv, status, live}) {
   const online = (d?.inverter?.online ?? false) && !(reportAge!=null && reportAge>30);
   const eToday = d?.photovoltaic?.production?.today ?? null;
   const gridColor = gridNet!=null ? (gridNet<0?GRID_OUT:GRID_IN) : FAINT;
-  const gridLabel = gridNet!=null ? (gridNet<0?"Exporting":"Importing") : "Grid";
+  const gs = useGridSrc();
+  const gridLabel = gs.gen ? "Generator" : gridNet!=null ? (gridNet<0?"Exporting":"Importing") : "Grid";
   const model = d?.inverter?.model||null;
   const gridFreq = d?.grid?.lines?.[0]?.frequency>0 ? d.grid.lines[0].frequency : null;
   // Grid leg voltages. Below 50 V there is no grid on the terminals (off-grid sites read a few volts of noise),
@@ -2201,7 +2214,7 @@ function InverterCard({inv, status, live}) {
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
               <StatTile icon="sun" label="Solar" num={pv} format={v=>fmt(v)} color={SOLAR}/>
               <StatTile icon="home" label="Home" num={load} format={v=>fmt(v)} color={LOAD_C}/>
-              <StatTile icon="pylon" label={gridLabel} num={gridNet!=null?Math.abs(gridNet):null} format={v=>fmt(v)} color={gridColor}/>
+              <StatTile icon={gs.icon} label={gridLabel} num={gridNet!=null?Math.abs(gridNet):null} format={v=>fmt(v)} color={gridColor}/>
               <StatTile icon={batChg>10?"battery-charging":"battery"} label={batChg>10?"Charging":batDis>10?"Discharging":"Battery"} num={batChg>10?batChg:batDis>10?batDis:0} format={v=>fmt(v)} color={batChg>10?BATTERY:batDis>10?SOLAR:MUTED}/>
             </div>
             {/* MPPT strings */}
@@ -2288,6 +2301,7 @@ function PhaseRow({label, line, exportWhenNegative}) {
 }
 
 function InverterDetailPanel({inv, status}) {
+  const gs = useGridSrc();
   const { nameOf } = useStringLabels();
   const [showInfo, setShowInfo] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -2402,11 +2416,11 @@ function InverterDetailPanel({inv, status}) {
       </SectionCard>
 
       {/* Grid */}
-      <SectionCard icon="pylon" title="Grid">
+      <SectionCard icon={gs.icon} title={gs.name}>
         <div style={{marginBottom:12}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:8}}>
             <span style={{fontSize:FS.callout,fontWeight:700,color:textTone(isExporting?GRID_OUT:isImporting?GRID_IN:MUTED),fontVariantNumeric:"tabular-nums"}}>
-              {isExporting?"Exporting":isImporting?"Importing":"Balanced"} <CountUp value={Math.abs(gridNetW)} format={v=>fmt(v)}/>
+              {gs.gen?(isImporting?"Running":"Off"):isExporting?"Exporting":isImporting?"Importing":"Balanced"} <CountUp value={Math.abs(gridNetW)} format={v=>fmt(v)}/>
             </span>
             {gridFreq>0&&<span style={{fontSize:FS.caption,color:MUTED,marginLeft:"auto"}}>{gridFreq.toFixed(2)} Hz</span>}
           </div>
@@ -2529,8 +2543,12 @@ function InverterGraphic({count}) {
     </g>
   );
 }
-function FlowDiagram({flow}) {
-  if(!flow) return null;
+function FlowDiagram({flow: flowIn}) {
+  const gs = useGridSrc();
+  if(!flowIn) return null;
+  // Off-grid: the "grid" input IS the generator. Show it on the grid corner as Generator, fold any separate
+  // gen-port reading into it (never both), and never show export.
+  const flow = gs.gen ? { ...flowIn, grid: Math.max(0, flowIn.grid||0) + Math.max(0, flowIn.gen||0), gen: 0 } : flowIn;
   const A = 20;
   const L=170, R=230, T=130, B=234, fy1=158, fy2=206;
   // A smart-port reading that ≈ the whole house load IS the house (AIO inverters serve the house
@@ -2556,7 +2574,7 @@ function FlowDiagram({flow}) {
         {edges.map((e,i)=><FlowEdge key={i} {...e}/>)}
         <InverterGraphic count={flow.count}/>
         <FlowNode x={56} y={92} place="above" color={SOLAR} icon="sun" label="Solar" watts={flow.pv}/>
-        <FlowNode x={344} y={92} place="above" color={flow.grid<0?GRID_OUT:GRID_IN} icon="pylon" label="Grid" watts={Math.abs(flow.grid)} sub={Math.abs(flow.grid)<=A?"idle":flow.grid<0?"exporting":"importing"}/>
+        <FlowNode x={344} y={92} place="above" color={flow.grid<0?GRID_OUT:GRID_IN} icon={gs.icon} label={gs.name} watts={Math.abs(flow.grid)} sub={Math.abs(flow.grid)<=A?(gs.gen?"off":"idle"):gs.gen?"running":flow.grid<0?"exporting":"importing"}/>
         <FlowNode x={56} y={300} place="below" color={BATTERY} icon={flow.battery>A?"battery-charging":"battery"} label="Battery" watts={Math.abs(flow.battery)}
           sub={flow.remainKwh!=null ? `${flow.soc.toFixed(0)}% · ~${flow.remainKwh.toFixed(1)} kWh`
             : flow.soc!=null ? `${flow.soc.toFixed(0)}% charged`
@@ -2642,6 +2660,7 @@ function DayTooltip({active, payload, label}) {
   const prod = payload.filter(p=>p.dataKey&&p.dataKey.startsWith("pv"));
   const cons = payload.filter(p=>p.dataKey&&p.dataKey.startsWith("loadNeg"));
   const grid = payload.find(p=>p.dataKey==="gridNet");
+  const gs = useGridSrc();
   const bat  = payload.find(p=>p.dataKey==="batNet");
   const soc  = payload.find(p=>p.dataKey==="soc");
   const prodTot = prod.reduce((s,p)=>s+(p.value||0),0);
@@ -2664,7 +2683,7 @@ function DayTooltip({active, payload, label}) {
         {cons.length>1&&<Row l="Total load" v={fmt(consTot)} bold/>}
       </div>}
       {(grid||bat||soc)&&<div style={{marginTop:4,borderTop:`1px solid ${BORDER}`,paddingTop:4}}>
-        {grid&&grid.value!=null&&<Row c={GRID_LINE} l={grid.value>=0?"Grid import":"Grid export"} v={fmt(Math.abs(grid.value))}/>}
+        {grid&&grid.value!=null&&<Row c={GRID_LINE} l={gs.gen?"Generator":grid.value>=0?"Grid import":"Grid export"} v={fmt(Math.abs(grid.value))}/>}
         {bat&&bat.value!=null&&<Row c={BAT_LINE} l={bat.value>=0?"Battery charge":"Battery discharge"} v={fmt(Math.abs(bat.value))}/>}
         {soc&&soc.value!=null&&<Row c={SOC_LINE} l="SOC" v={`${Number(soc.value).toFixed(0)}%`}/>}
       </div>}
@@ -2678,6 +2697,7 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
   const [showGrid, setShowGrid] = useState(false);
   const [showBattery, setShowBattery] = useState(false);
   const [showSoc, setShowSoc] = useState(true);
+  const gs = useGridSrc();
   // Summary totals come from the month rollup for this day (energy registers) so the Day tab
   // matches the Month tab exactly. Fall back to integrating the intraday power if unavailable.
   const produced   = summary ? summary.produced   : data.reduce((s,d)=>s+((d.pv||0)*(5/60)),0);
@@ -2712,7 +2732,7 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
   const toggleSeries = [
     {key:"produced", label:"Produced", color:CHART_PROD, active:showProduced, onToggle:setShowProduced},
     {key:"consumed", label:"Consumed", color:CHART_CONS, active:showConsumed, onToggle:setShowConsumed},
-    {key:"grid", label:"Grid", color:GRID_LINE, active:showGrid, onToggle:setShowGrid},
+    {key:"grid", label:gs.name, color:GRID_LINE, active:showGrid, onToggle:setShowGrid},
     {key:"battery", label:"Battery", color:BAT_LINE, active:showBattery, onToggle:setShowBattery},
     {key:"soc", label:"SOC", color:SOC_LINE, active:showSoc, onToggle:setShowSoc},
   ];
@@ -2744,7 +2764,7 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
             {showConsumed&&consSeries.map((s)=>(
               <Area key={s.key} yAxisId="power" type="monotone" dataKey={s.key} stackId="cons" stroke={s.color} strokeWidth={consSeries.length===1?1.5:0.5} fill={s.color} fillOpacity={0.5} name={s.name} isAnimationActive={false} dot={false}/>
             ))}
-            {showGrid&&<Line yAxisId="power" type="monotone" dataKey="gridNet" stroke={GRID_LINE} strokeWidth={1.5} dot={false} name="Grid (− export)" isAnimationActive={false}/>}
+            {showGrid&&<Line yAxisId="power" type="monotone" dataKey="gridNet" stroke={GRID_LINE} strokeWidth={1.5} dot={false} name={gs.gen?"Generator":"Grid (− export)"} isAnimationActive={false}/>}
             {showBattery&&<Line yAxisId="power" type="monotone" dataKey="batNet" stroke={BAT_LINE} strokeWidth={1.5} dot={false} name="Battery (+ charge)" isAnimationActive={false}/>}
             {showSoc&&<Line yAxisId="soc" type="monotone" dataKey="soc" stroke={SOC_LINE} strokeWidth={1.5} dot={false} name="SOC" isAnimationActive={false} connectNulls/>}
             <Brush dataKey="time" height={22} stroke={FAINT} fill={BG} travellerWidth={10} tickFormatter={()=>""}/>
@@ -2911,6 +2931,7 @@ function ExplorerChart({start, end, onStart, onEnd, onPrev, onNext, nextDisabled
 }
 
 function MonthChart({month, onMonthChange, data, loading, mode="month", onModeChange, rangeStart, rangeEnd, onRangeStart, onRangeEnd}) {
+  const gsName = useGridSrc().name;
   const rangeMode = mode==="range";
   const motionOK = !usePrefersReducedMotion();
   const [showProduced, setShowProduced] = useState(true);
@@ -2935,7 +2956,7 @@ function MonthChart({month, onMonthChange, data, loading, mode="month", onModeCh
   const toggleSeries = [
     {key:"produced", label:"Produced", color:CHART_PROD, active:showProduced, onToggle:setShowProduced},
     {key:"consumed", label:"Consumed", color:CHART_CONS, active:showConsumed, onToggle:setShowConsumed},
-    {key:"grid", label:"Grid", color:CHART_GRID, active:showGrid, onToggle:setShowGrid},
+    {key:"grid", label:gsName, color:CHART_GRID, active:showGrid, onToggle:setShowGrid},
     {key:"battery", label:"Battery", color:CHART_BAT, active:showBattery, onToggle:setShowBattery},
   ];
   const moAtMax = month >= thisMonth;
@@ -2984,6 +3005,7 @@ function MonthChart({month, onMonthChange, data, loading, mode="month", onModeCh
 }
 
 function YearChart({year, onYearChange, data, loading}) {
+  const gsName = useGridSrc().name;
   const motionOK = !usePrefersReducedMotion();
   const [showProduced, setShowProduced] = useState(true);
   const [showConsumed, setShowConsumed] = useState(true);
@@ -3007,7 +3029,7 @@ function YearChart({year, onYearChange, data, loading}) {
   const toggleSeries = [
     {key:"produced", label:"Produced", color:CHART_PROD, active:showProduced, onToggle:setShowProduced},
     {key:"consumed", label:"Consumed", color:CHART_CONS, active:showConsumed, onToggle:setShowConsumed},
-    {key:"grid", label:"Grid", color:CHART_GRID, active:showGrid, onToggle:setShowGrid},
+    {key:"grid", label:gsName, color:CHART_GRID, active:showGrid, onToggle:setShowGrid},
     {key:"battery", label:"Battery", color:CHART_BAT, active:showBattery, onToggle:setShowBattery},
   ];
   const yrAtMax = year >= thisYear;
@@ -4051,6 +4073,25 @@ export default function Dashboard() {
   const [gen, setGen] = useState(undefined);
   const [genCheck, setGenCheck] = useState(0);
   const genKey = site ? siteKeyOf(site.inverters.map(i=>i.sn)) : "";
+  // Off-grid site? (Work Mode 2100 = 3, read once per site, cached for the browser session.) Then every
+  // "grid" reading is the generator and the UI labels it so.
+  const [gridIsGen, setGridIsGen] = useState(false);
+  const modeSn = site?.inverters?.find(i=>i.autoId)?.sn || site?.inverters?.[0]?.sn || "";
+  useEffect(() => {
+    if(!modeSn) { setGridIsGen(false); return; }
+    const ck = `midnite_sitemode:${modeSn}`;
+    let cached = null; try { cached = JSON.parse(sessionStorage.getItem(ck) || "null"); } catch {}
+    if(cached && cached.known) { setGridIsGen(!!cached.offGrid); return; }
+    setGridIsGen(false);
+    let alive = true;
+    api("sitemode", { sn: modeSn }).then(r => {
+      if(!alive) return;
+      setGridIsGen(!!r?.offGrid);
+      if(r?.known) try { sessionStorage.setItem(ck, JSON.stringify(r)); } catch {}
+    }).catch(()=>{});
+    return () => { alive = false; };
+  }, [modeSn, activeAccountId]);
+  const gridSrc = useMemo(() => ({ gen: gridIsGen }), [gridIsGen]);
   // String (MPPT) names + sizes for this site, shared with every MPPT readout through context.
   const strLabels = useStringLabelsState(genKey);
   useEffect(() => {
@@ -4329,6 +4370,7 @@ export default function Dashboard() {
 
   return (
     <StringLabelsContext.Provider value={strLabels}>
+    <GridSrcContext.Provider value={gridSrc}>
       <PageHead/>
       <div style={{minHeight:"100vh",background:BG,fontFamily:SANS}}>
         <AppHeader site={site} multiSite={sites.length>1} tabs={[...TABS, ...(genOn?[GEN_TAB]:[]), ...(isAdmin&&!activeIsShared?[ADMIN_TAB]:[])]} menuTabs={genOn?TABS.filter(t=>t.id==="explorer"):[]} tab={tab} onTab={setTab}
@@ -4448,6 +4490,7 @@ export default function Dashboard() {
         <TabBar tabs={genOn?TABS.map(t=>t.id==="explorer"?GEN_TAB:t):TABS} tab={tab} onTab={setTab}/>
         <InstallHint/>
       </div>
+    </GridSrcContext.Provider>
     </StringLabelsContext.Provider>
   );
 }

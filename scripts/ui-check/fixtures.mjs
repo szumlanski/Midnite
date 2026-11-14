@@ -726,6 +726,8 @@ const HANDLERS = {
   admin_fleet: () => adminFleetResp(),
   adminlog: () => adminLogResp(),
   readsettings: (b) => readsettingsResp(b),
+  // Grid-tied by default; set UI_OFFGRID=1 to check the off-grid "Generator" labels.
+  sitemode: (b) => ({ sn: b?.sn, known: true, offGrid: process.env.UI_OFFGRID === "1", workMode: process.env.UI_OFFGRID === "1" ? 3 : 0, genOnGridTerminals: false, genPort: 1 }),
   logsearch: (b) => logsearchResp(b),
 };
 export const KNOWN_ACTIONS = new Set(Object.keys(HANDLERS));
