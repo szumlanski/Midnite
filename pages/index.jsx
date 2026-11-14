@@ -2621,9 +2621,9 @@ function InverterSelector({selectedSns, onToggle, onAll, allSelected, statuses, 
   );
 }
 
-// Full-screen chart viewer. Asks the browser for real full screen and a landscape lock (Android Chrome);
-// where that is not allowed (iPhone) and the screen is portrait, the frame is drawn rotated 90 degrees so the
-// chart still runs the long way. X or Escape closes. A full-screen layer, not a Sheet: a Sheet cannot rotate.
+// Full-screen chart viewer (fills the page; no browser full screen). Tries a landscape lock (works in some
+// installed apps); otherwise, on a phone held upright, the frame is drawn rotated 90 degrees so the chart still
+// runs the long way. X or Escape closes. A full-screen layer, not a Sheet: a Sheet cannot rotate.
 function useViewport() {
   const read = () => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
   const [vp, setVp] = useState(read);
@@ -2637,24 +2637,17 @@ function useViewport() {
 function ChartFullscreen({title, toolbar, onClose, children}) {
   const { w, h } = useViewport();
   useEffect(() => {
+    // No browser full screen (Android shows a "swipe to exit" notice every time). Only try the landscape lock:
+    // the installed app may allow it; in a browser tab it fails and the frame is drawn sideways below.
     let locked = false;
-    const el = document.documentElement;
-    (async () => {
-      try { if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI: "hide" }); } catch {}
-      try { if (screen.orientation?.lock) { await screen.orientation.lock("landscape"); locked = true; } } catch {}
-    })();
+    (async () => { try { if (screen.orientation?.lock) { await screen.orientation.lock("landscape"); locked = true; } } catch {} })();
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
-    const onFs = () => { if (!document.fullscreenElement && fsSeen) onClose(); };
-    let fsSeen = false; const mark = () => { if (document.fullscreenElement) fsSeen = true; };
-    document.addEventListener("fullscreenchange", mark); document.addEventListener("fullscreenchange", onFs);
     window.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow; document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.removeEventListener("fullscreenchange", mark); document.removeEventListener("fullscreenchange", onFs);
       document.body.style.overflow = prevOverflow;
       try { if (locked) screen.orientation.unlock(); } catch {}
-      try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
     };
   }, []);
   // Rotate only on a phone held upright (the lock above usually makes the viewport landscape on Android).

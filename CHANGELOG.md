@@ -2,6 +2,11 @@
 
 Midnite Sentinel follows the HIG rollout in `docs/hig/audit.md`: one version per phase.
 
+## 1.2.25 (2026-11-14): No full-screen notice
+
+- The full-screen chart no longer asks the browser for full screen, so Android's "swipe to exit full screen"
+  notice is gone. The chart still fills the page and runs sideways on a phone held upright.
+
 ## 1.2.24 (2026-11-14): Full-screen chart is mostly chart
 
 - Full-screen Day chart: the date, a compact one-line legend and the X share one slim header row; the chart
