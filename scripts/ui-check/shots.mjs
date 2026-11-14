@@ -46,7 +46,7 @@ const VIEWPORTS = [
   { w: 390, h: 844, dsf: 2, mobile: true },
   { w: 1280, h: 800, dsf: 1, mobile: false },
 ];
-const APP_SCREENS = ["fleet", "live", "live-scrolled", "menu", "day", "month", "year", "explorer", "admin", "settings", "settings-alerts", "settings-sharing", "settings-strings", "strings", "share", "inverter", "compare", "inv-settings", "alert", "toast", "install", "gen-control", "gen-automatic", "gen-window", "gen-schedules", "gen-history", "gen-activity", "gen-alerts"];
+const APP_SCREENS = ["fleet", "live", "live-scrolled", "menu", "day", "day-full", "month", "year", "explorer", "admin", "settings", "settings-alerts", "settings-sharing", "settings-strings", "strings", "share", "inverter", "compare", "inv-settings", "alert", "toast", "install", "gen-control", "gen-automatic", "gen-window", "gen-schedules", "gen-history", "gen-activity", "gen-alerts"];
 
 const log = (...m) => process.stderr.write(m.join(" ") + "\n");
 const summary = { screens: 0, errs: {}, blocked: 0, failedSteps: {} };
@@ -398,6 +398,16 @@ async function runViewport(browser, vp) {
     if (!liveOk) { summary.failedSteps[key(name)] = "skipped: site did not open"; continue; }
     await page.evaluate(() => window.scrollTo(0, 0));
     if (await step(name, async () => { await clickTab(label); await ready(); })) await shoot(page, idle, name);
+    // Day chart full screen (phone: drawn rotated to landscape), then closed with its X.
+    if (name === "day") {
+      screen = "day-full";
+      if (await step("day-full", async () => {
+        await page.getByRole("button", { name: "Full screen", exact: true }).first().click();
+        await page.getByRole("dialog", { name: /full screen/ }).first().waitFor({ timeout: 5000 });
+        await page.locator('[role="dialog"] .recharts-surface').first().waitFor({ timeout: 10000 });
+      })) await shoot(page, idle, "day-full", { full: false });
+      await page.getByRole("button", { name: "Exit full screen", exact: true }).first().click().catch(() => {});
+    }
     // Strings view: the Month tab's Site | Strings switch (per-string kWh for the same month).
     if (name === "month") {
       screen = "strings";

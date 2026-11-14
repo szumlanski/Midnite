@@ -505,6 +505,14 @@ and returns `{known, offGrid (2100==3), workMode, genOnGridTerminals, genPort}`.
 recoloring: Day/Month/Year legend + Day tooltip + line name, SummaryStrip ("From generator", Exported/Net hidden when
 off-grid with 0 export), SiteHero, InverterCard, InverterDetailPanel, LifetimePanel, FlowDiagram (grid corner =
 Generator, `flow.gen` folded in, separate gen node hidden). Harness: `UI_OFFGRID=1 bash scripts/ui-check/run.sh`.
+Day chart (1.2.23): the Generator series (`showGrid`) defaults ON when `gs.gen`. SOC is drawn from `socS`, a centered
+7-sample (35 min) moving average; the tooltip shows the raw `soc`. **Full screen:** `ChartFullscreen` (index.jsx) is a
+portal layer, the one allowed exception to "always Sheet" (a Sheet cannot rotate): tries `requestFullscreen` +
+`screen.orientation.lock("landscape")`, and on a portrait phone (`h > w && w <= 768`) draws the frame rotated 90deg
+(`translate(Wpx,0) rotate(90deg)`, origin top left). X / Escape / leaving browser full screen closes it. DayChart builds
+its chart through `renderChart(h)` so the card and full screen share it. Harness screen `day-full`. Note: with the CSS
+rotation (iPhone, upright) Recharts touch coordinates are not rotated, so tooltips/brush can mis-track; turning the
+phone sideways gives a real landscape viewport and no rotation.
 
 ## Inverter Selector — focus-then-subset
 `selectedSns` (array), defaults to all. **Tap behavior** (`toggleInv`): when *all* are selected (the default

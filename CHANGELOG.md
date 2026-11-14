@@ -2,6 +2,14 @@
 
 Midnite Sentinel follows the HIG rollout in `docs/hig/audit.md`: one version per phase.
 
+## 1.2.23 (2026-11-14): Day chart full screen, smooth SOC
+
+- Day chart: a full-screen button. On a phone held upright the chart is drawn sideways (landscape); Android also
+  asks for real full screen and a landscape lock. X or Escape closes it.
+- The SOC line is smoothed (35-minute moving average) instead of stepping in whole percent; the tooltip still shows
+  the reported SOC.
+- Off-grid sites: the Generator series is on by default on the Day chart.
+
 ## 1.2.22 (2026-11-14): Off-grid sites show "Generator", not "Grid"
 
 - On an off-grid site (inverter Work Mode = Off Grid), everything the cloud reports as "grid" is the generator.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, createContext, useContext } from "react";
 import Head from "next/head";
+import { createPortal } from "react-dom";
 import { supabase, supabaseReady } from "../lib/supabaseClient";
 import { AreaChart, Area, BarChart, Bar, ComposedChart, Line, Brush, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceArea } from "recharts";
 import { triggerGroups, getTrigger } from "@/lib/notifications/triggers";
@@ -2620,6 +2621,63 @@ function InverterSelector({selectedSns, onToggle, onAll, allSelected, statuses, 
   );
 }
 
+// Full-screen chart viewer. Asks the browser for real full screen and a landscape lock (Android Chrome);
+// where that is not allowed (iPhone) and the screen is portrait, the frame is drawn rotated 90 degrees so the
+// chart still runs the long way. X or Escape closes. A full-screen layer, not a Sheet: a Sheet cannot rotate.
+function useViewport() {
+  const read = () => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
+  const [vp, setVp] = useState(read);
+  useEffect(() => {
+    const on = () => setVp(read());
+    window.addEventListener("resize", on); window.addEventListener("orientationchange", on);
+    return () => { window.removeEventListener("resize", on); window.removeEventListener("orientationchange", on); };
+  }, []);
+  return vp;
+}
+function ChartFullscreen({title, onClose, children}) {
+  const { w, h } = useViewport();
+  useEffect(() => {
+    let locked = false;
+    const el = document.documentElement;
+    (async () => {
+      try { if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI: "hide" }); } catch {}
+      try { if (screen.orientation?.lock) { await screen.orientation.lock("landscape"); locked = true; } } catch {}
+    })();
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    const onFs = () => { if (!document.fullscreenElement && fsSeen) onClose(); };
+    let fsSeen = false; const mark = () => { if (document.fullscreenElement) fsSeen = true; };
+    document.addEventListener("fullscreenchange", mark); document.addEventListener("fullscreenchange", onFs);
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", mark); document.removeEventListener("fullscreenchange", onFs);
+      document.body.style.overflow = prevOverflow;
+      try { if (locked) screen.orientation.unlock(); } catch {}
+      try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+    };
+  }, []);
+  // Rotate only on a phone held upright (the lock above usually makes the viewport landscape on Android).
+  const rotate = h > w && w <= 768;
+  const fw = rotate ? h : w, fh = rotate ? w : h;
+  const frame = rotate
+    ? { position: "absolute", top: 0, left: 0, width: fw, height: fh, transformOrigin: "top left", transform: `translate(${w}px,0) rotate(90deg)` }
+    : { position: "absolute", inset: 0 };
+  const chartH = Math.max(160, fh - (fw <= 950 ? 170 : 120)); // room for the header and the legend chips
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`${title}, full screen`} style={{ position: "fixed", inset: 0, zIndex: 1000, background: CARD }}>
+      <div style={{ ...frame, display: "flex", flexDirection: "column", padding: "max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left))", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+          <span style={{ fontSize: FS.headline, fontWeight: 700, color: TEXT }}>{title}</span>
+          <IconButton autoFocus icon="x" label="Exit full screen" onClick={onClose}/>
+        </div>
+        {children(chartH)}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function ChartCard({children, loading, minHeight=300}) {
   return (
     <div className="ui-card" style={{padding:"16px 12px 12px",minHeight,display:"flex",flexDirection:"column"}} aria-busy={loading||undefined}>
@@ -2662,7 +2720,8 @@ function DayTooltip({active, payload, label}) {
   const grid = payload.find(p=>p.dataKey==="gridNet");
   const gs = useGridSrc();
   const bat  = payload.find(p=>p.dataKey==="batNet");
-  const soc  = payload.find(p=>p.dataKey==="soc");
+  const socP = payload.find(p=>p.dataKey==="socS"||p.dataKey==="soc");
+  const soc  = socP ? { ...socP, value: socP.payload?.soc ?? socP.value } : null;
   const prodTot = prod.reduce((s,p)=>s+(p.value||0),0);
   const consTot = cons.reduce((s,p)=>s+Math.abs(p.value||0),0);
   const Row = ({c,l,v,bold}) => (
@@ -2694,10 +2753,13 @@ function DayTooltip({active, payload, label}) {
 function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], consSeries=[], mpptHint, mpptActive}) {
   const [showProduced, setShowProduced] = useState(true);
   const [showConsumed, setShowConsumed] = useState(true);
-  const [showGrid, setShowGrid] = useState(false);
+  const gs = useGridSrc();
+  // Off-grid: the "grid" series is the generator, so it is on by default.
+  const [showGrid, setShowGrid] = useState(gs.gen);
+  useEffect(() => { if (gs.gen) setShowGrid(true); }, [gs.gen]);
   const [showBattery, setShowBattery] = useState(false);
   const [showSoc, setShowSoc] = useState(true);
-  const gs = useGridSrc();
+  const [full, setFull] = useState(false);
   // Summary totals come from the month rollup for this day (energy registers) so the Day tab
   // matches the Month tab exactly. Fall back to integrating the intraday power if unavailable.
   const produced   = summary ? summary.produced   : data.reduce((s,d)=>s+((d.pv||0)*(5/60)),0);
@@ -2715,6 +2777,14 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
     const key = `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
     const d = _byTime[key];
     chartData.push(d ? { ...d, batNet: d.batNet!=null ? d.batNet : ((d.batCharge||0)-(d.batDischarge||0)) } : { time: key+":00" });
+  }
+  // SOC reports in whole percent, so the raw line is a staircase. Draw a centered 35-minute moving average
+  // (socS); the tooltip still shows the reported value.
+  for(let i=0;i<chartData.length;i++){
+    if(chartData[i].soc==null) continue;
+    let sum=0, n=0;
+    for(let j=Math.max(0,i-3); j<=Math.min(chartData.length-1,i+3); j++){ const v=chartData[j].soc; if(v!=null){ sum+=v; n++; } }
+    chartData[i].socS = sum/n;
   }
   // Y-axis: positive (production) extent must always be >= negative (consumption) extent, so the
   // zero line never sits above the vertical midpoint. Compute the stacked extents (incl. grid/battery
@@ -2736,6 +2806,28 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
     {key:"battery", label:"Battery", color:BAT_LINE, active:showBattery, onToggle:setShowBattery},
     {key:"soc", label:"SOC", color:SOC_LINE, active:showSoc, onToggle:setShowSoc},
   ];
+  const renderChart = (h) => (
+    <ResponsiveContainer width="100%" height={h}>
+      <ComposedChart data={chartData} margin={{top:4,right:8,left:0,bottom:0}}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false}/>
+        <XAxis dataKey="time" tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={44} tickFormatter={t=>typeof t==="string"?t.slice(0,5):t}/>
+        <YAxis yAxisId="power" domain={powerDomain} tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} tickFormatter={kFmt} width={38}/>
+        <YAxis yAxisId="soc" orientation="right" domain={[0,100]} tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} width={30} tickFormatter={v=>`${v}`}/>
+        <ReferenceLine yAxisId="power" y={0} stroke={BORDER} strokeWidth={1}/>
+        <Tooltip content={<DayTooltip/>} cursor={{stroke:FAINT,strokeDasharray:"3 3"}}/>
+        {showProduced&&prodSeries.map((s)=>(
+          <Area key={s.key} yAxisId="power" type="monotone" dataKey={s.key} stackId="prod" stroke={s.color} strokeWidth={prodSeries.length===1?1.5:0.5} fill={s.color} fillOpacity={0.55} name={s.name} isAnimationActive={false} dot={false}/>
+        ))}
+        {showConsumed&&consSeries.map((s)=>(
+          <Area key={s.key} yAxisId="power" type="monotone" dataKey={s.key} stackId="cons" stroke={s.color} strokeWidth={consSeries.length===1?1.5:0.5} fill={s.color} fillOpacity={0.5} name={s.name} isAnimationActive={false} dot={false}/>
+        ))}
+        {showGrid&&<Line yAxisId="power" type="monotone" dataKey="gridNet" stroke={GRID_LINE} strokeWidth={1.5} dot={false} name={gs.gen?"Generator":"Grid (− export)"} isAnimationActive={false}/>}
+        {showBattery&&<Line yAxisId="power" type="monotone" dataKey="batNet" stroke={BAT_LINE} strokeWidth={1.5} dot={false} name="Battery (+ charge)" isAnimationActive={false}/>}
+        {showSoc&&<Line yAxisId="soc" type="monotone" dataKey="socS" stroke={SOC_LINE} strokeWidth={1.5} dot={false} name="SOC" isAnimationActive={false} connectNulls/>}
+        <Brush dataKey="time" height={22} stroke={FAINT} fill={BG} travellerWidth={10} tickFormatter={()=>""}/>
+      </ComposedChart>
+    </ResponsiveContainer>
+  );
   const dayAtMax = date >= today;
   const dayPrev = () => { const d=new Date(date+'T12:00:00'); d.setDate(d.getDate()-1); onDateChange(localYmd(d)); };
   const dayNext = () => { if(!dayAtMax){const d=new Date(date+'T12:00:00'); d.setDate(d.getDate()+1); onDateChange(localYmd(d));} };
@@ -2750,28 +2842,13 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
       {!loading&&<SummaryStrip produced={produced} consumed={consumed} imported={imported} exported={exported} charged={charged} discharged={discharged}/>}
       {!loading&&<RollupIssues issues={summary?.issues}/>}
       <ChartCard loading={loading} minHeight={360}>
-        <ResponsiveContainer width="100%" height={300}>
-          <ComposedChart data={chartData} margin={{top:4,right:8,left:0,bottom:0}}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false}/>
-            <XAxis dataKey="time" tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={44} tickFormatter={t=>typeof t==="string"?t.slice(0,5):t}/>
-            <YAxis yAxisId="power" domain={powerDomain} tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} tickFormatter={kFmt} width={38}/>
-            <YAxis yAxisId="soc" orientation="right" domain={[0,100]} tick={{fill:MUTED,fontSize:11,fontFamily:SANS}} tickLine={false} axisLine={false} width={30} tickFormatter={v=>`${v}`}/>
-            <ReferenceLine yAxisId="power" y={0} stroke={BORDER} strokeWidth={1}/>
-            <Tooltip content={<DayTooltip/>} cursor={{stroke:FAINT,strokeDasharray:"3 3"}}/>
-            {showProduced&&prodSeries.map((s)=>(
-              <Area key={s.key} yAxisId="power" type="monotone" dataKey={s.key} stackId="prod" stroke={s.color} strokeWidth={prodSeries.length===1?1.5:0.5} fill={s.color} fillOpacity={0.55} name={s.name} isAnimationActive={false} dot={false}/>
-            ))}
-            {showConsumed&&consSeries.map((s)=>(
-              <Area key={s.key} yAxisId="power" type="monotone" dataKey={s.key} stackId="cons" stroke={s.color} strokeWidth={consSeries.length===1?1.5:0.5} fill={s.color} fillOpacity={0.5} name={s.name} isAnimationActive={false} dot={false}/>
-            ))}
-            {showGrid&&<Line yAxisId="power" type="monotone" dataKey="gridNet" stroke={GRID_LINE} strokeWidth={1.5} dot={false} name={gs.gen?"Generator":"Grid (− export)"} isAnimationActive={false}/>}
-            {showBattery&&<Line yAxisId="power" type="monotone" dataKey="batNet" stroke={BAT_LINE} strokeWidth={1.5} dot={false} name="Battery (+ charge)" isAnimationActive={false}/>}
-            {showSoc&&<Line yAxisId="soc" type="monotone" dataKey="soc" stroke={SOC_LINE} strokeWidth={1.5} dot={false} name="SOC" isAnimationActive={false} connectNulls/>}
-            <Brush dataKey="time" height={22} stroke={FAINT} fill={BG} travellerWidth={10} tickFormatter={()=>""}/>
-          </ComposedChart>
-        </ResponsiveContainer>
+        <div style={{display:"flex",justifyContent:"flex-end",marginTop:-6,marginBottom:2}}>
+          <IconButton icon="expand" label="Full screen" onClick={()=>setFull(true)}/>
+        </div>
+        {renderChart(300)}
         <SeriesToggle series={toggleSeries}/>
       </ChartCard>
+      {full&&<ChartFullscreen title={`Day · ${date}`} onClose={()=>setFull(false)}>{(h)=>(<>{renderChart(h)}<SeriesToggle series={toggleSeries}/></>)}</ChartFullscreen>}
       {mpptHint&&(
         <div style={{display:"flex",justifyContent:"center",marginTop:10}}>
           <div style={{fontSize:FS.footnote,fontWeight:500,color:MUTED,background:CARD,border:`1px solid ${BORDER}`,borderRadius:20,padding:"6px 14px",display:"inline-flex",alignItems:"center",gap:6}}>
