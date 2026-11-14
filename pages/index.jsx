@@ -2634,7 +2634,7 @@ function useViewport() {
   }, []);
   return vp;
 }
-function ChartFullscreen({title, onClose, children}) {
+function ChartFullscreen({title, toolbar, onClose, children}) {
   const { w, h } = useViewport();
   useEffect(() => {
     let locked = false;
@@ -2663,12 +2663,13 @@ function ChartFullscreen({title, onClose, children}) {
   const frame = rotate
     ? { position: "absolute", top: 0, left: 0, width: fw, height: fh, transformOrigin: "top left", transform: `translate(${w}px,0) rotate(90deg)` }
     : { position: "absolute", inset: 0 };
-  const chartH = Math.max(160, fh - (fw <= 950 ? 170 : 120)); // room for the header and the legend chips
+  const chartH = Math.max(160, fh - 52); // one slim header row (title, legend, X); the chart gets the rest
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`${title}, full screen`} style={{ position: "fixed", inset: 0, zIndex: 1000, background: CARD }}>
-      <div style={{ ...frame, display: "flex", flexDirection: "column", padding: "max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left))", boxSizing: "border-box" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-          <span style={{ fontSize: FS.headline, fontWeight: 700, color: TEXT }}>{title}</span>
+      <div style={{ ...frame, display: "flex", flexDirection: "column", padding: "max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left))", boxSizing: "border-box" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, height: 34, marginBottom: 2 }}>
+          <span style={{ fontSize: FS.subhead, fontWeight: 700, color: TEXT, whiteSpace: "nowrap" }}>{title}</span>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "center" }}>{toolbar}</div>
           <IconButton autoFocus icon="x" label="Exit full screen" onClick={onClose}/>
         </div>
         {children(chartH)}
@@ -2848,7 +2849,7 @@ function DayChart({date, onDateChange, data, loading, summary, prodSeries=[], co
         {renderChart(300)}
         <SeriesToggle series={toggleSeries}/>
       </ChartCard>
-      {full&&<ChartFullscreen title={`Day · ${date}`} onClose={()=>setFull(false)}>{(h)=>(<>{renderChart(h)}<SeriesToggle series={toggleSeries}/></>)}</ChartFullscreen>}
+      {full&&<ChartFullscreen title={date} toolbar={<SeriesToggle compact series={toggleSeries}/>} onClose={()=>setFull(false)}>{(h)=>renderChart(h)}</ChartFullscreen>}
       {mpptHint&&(
         <div style={{display:"flex",justifyContent:"center",marginTop:10}}>
           <div style={{fontSize:FS.footnote,fontWeight:500,color:MUTED,background:CARD,border:`1px solid ${BORDER}`,borderRadius:20,padding:"6px 14px",display:"inline-flex",alignItems:"center",gap:6}}>
@@ -3147,13 +3148,15 @@ function YearChart({year, onYearChange, data, loading}) {
 
 
 // Series on/off chips under a chart (multi-select). Each keeps its series color.
-function SeriesToggle({series}) {
+function SeriesToggle({series, compact=false}) {
+  // compact: small one-line chips for the full-screen chart header, so the chart keeps the space.
+  const cs = compact ? {minHeight:0,height:24,padding:"0 8px",fontSize:FS.caption,gap:5,borderRadius:12} : null;
   return (
-    <div role="group" aria-label="Show series" style={{display:"flex",justifyContent:"center",gap:8,flexWrap:"wrap",paddingTop:12,borderTop:`1px solid ${BORDER}`,marginTop:10}}>
+    <div role="group" aria-label="Show series" style={compact?{display:"flex",gap:6,flexWrap:"nowrap",overflowX:"auto",minWidth:0}:{display:"flex",justifyContent:"center",gap:8,flexWrap:"wrap",paddingTop:12,borderTop:`1px solid ${BORDER}`,marginTop:10}}>
       {series.map(s=>(
         <button key={s.key} type="button" aria-pressed={s.active} className="ui-chip" onClick={()=>s.onToggle(!s.active)}
-          style={s.active?{background:`color-mix(in srgb, ${s.color} 13%, white)`,borderColor:`color-mix(in srgb, ${s.color} 45%, white)`,color:TEXT}:undefined}>
-          <span style={{width:10,height:10,borderRadius:3,background:s.active?s.color:"transparent",border:`2px solid ${s.color}`,flexShrink:0,transition:"background-color .15s"}}/>
+          style={{...cs,...(s.active?{background:`color-mix(in srgb, ${s.color} 13%, white)`,borderColor:`color-mix(in srgb, ${s.color} 45%, white)`,color:TEXT}:null)}}>
+          <span style={{width:compact?8:10,height:compact?8:10,borderRadius:3,background:s.active?s.color:"transparent",border:`2px solid ${s.color}`,flexShrink:0,transition:"background-color .15s"}}/>
           {s.label}
         </button>
       ))}

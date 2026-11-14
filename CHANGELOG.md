@@ -2,6 +2,11 @@
 
 Midnite Sentinel follows the HIG rollout in `docs/hig/audit.md`: one version per phase.
 
+## 1.2.24 (2026-11-14): Full-screen chart is mostly chart
+
+- Full-screen Day chart: the date, a compact one-line legend and the X share one slim header row; the chart
+  takes the rest of the screen.
+
 ## 1.2.23 (2026-11-14): Day chart full screen, smooth SOC
 
 - Day chart: a full-screen button. On a phone held upright the chart is drawn sideways (landscape); Android also
