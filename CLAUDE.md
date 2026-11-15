@@ -507,9 +507,9 @@ off-grid with 0 export), SiteHero, InverterCard, InverterDetailPanel, LifetimePa
 Generator, `flow.gen` folded in, separate gen node hidden). Harness: `UI_OFFGRID=1 bash scripts/ui-check/run.sh`.
 Day chart (1.2.23): the Generator series (`showGrid`) defaults ON when `gs.gen`. SOC is drawn from `socS`, a centered
 7-sample (35 min) moving average; the tooltip shows the raw `soc`. **Full screen:** `ChartFullscreen` (index.jsx) is a
-portal layer, the one allowed exception to "always Sheet" (a Sheet cannot rotate): tries only
-`screen.orientation.lock("landscape")` (no `requestFullscreen` since 1.2.25: Android showed a "swipe to exit" notice each time, Jason), and on a portrait phone (`h > w && w <= 768`) draws the frame rotated 90deg
-(`translate(Wpx,0) rotate(90deg)`, origin top left). X / Escape closes it. DayChart builds
+portal layer, the one allowed exception to "always Sheet" (a Sheet cannot rotate): tries `requestFullscreen` +
+`screen.orientation.lock("landscape")`, and on a portrait phone (`h > w && w <= 768`) draws the frame rotated 90deg
+(`translate(Wpx,0) rotate(90deg)`, origin top left). X / Escape / leaving browser full screen closes it. Keep `requestFullscreen` (1.2.25 dropped it to avoid Android's exit notice; Jason preferred real full screen, reverted in 1.2.26). DayChart builds
 its chart through `renderChart(h)` so the card and full screen share it. Harness screen `day-full`. Note: with the CSS
 rotation (iPhone, upright) Recharts touch coordinates are not rotated, so tooltips/brush can mis-track; turning the
 phone sideways gives a real landscape viewport and no rotation.
