@@ -757,6 +757,8 @@ dl.nz-list dd { margin: 0; color: var(--nz-muted); text-align: right; overflow-w
 .nz-fieldgroup > p { margin: 0 0 8px; }
 .nz-chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
 .nz-chip__unit { font-size: 11px; opacity: 0.7; }
+.nz-chip--stack { flex-direction: column; align-items: flex-start; gap: 0; padding-top: 4px; padding-bottom: 4px; white-space: normal; text-align: left; }
+.nz-chip__sub { font-size: 11px; font-weight: 400; opacity: 0.75; line-height: 1.25; }
 
 /* ---- Grouped rows: extras ---- */
 .nz-group > button.nz-row { cursor: pointer; font-family: inherit; }

@@ -3,7 +3,6 @@ import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis
 import { noahApi } from "@/lib/noah/api";
 import { useApi, useLocalState } from "@/lib/noah/hooks";
 import { csvCell, dateFor, downloadText, isNum, shiftDate } from "@/lib/noah/format";
-import { roleOf } from "@/lib/noah/invday";
 import { INVERTER_SHADES, SERIES } from "./tokens";
 import { EmptyState, ErrorNote, Skel } from "./ui";
 import { Icon } from "./Icon";
@@ -11,7 +10,12 @@ import { Icon } from "./Icon";
 const TICK = { fill: "currentColor", fontSize: 12 };
 const AXIS = { stroke: "var(--nz-border)" };
 const MAX_DAYS = 7;
-const MAX_SEL = 24;
+const MAX_SEL = 40;
+const PRIMARY_GROUPS = ["Power", "Battery", "Voltage", "Current", "Energy today", "Temperature", "BMS"]; // shown open; the rest sit under "More groups"
+// Derived field: whole inverter PV power = the three per-MPPT power ids (P-pv-L1 + L2 + L3, 600 to 602).
+const PV_IDS = [600, 601, 602];
+const PV_KEY = "d.pv";
+const DEFAULT_KEYS = ["p.16", PV_KEY, "p.21", "p.23"]; // Battery SOC, PV total power, Load power, Grid power
 const DASHES = [undefined, "6 3", "2 3"];
 const SNAP_GROUP = "Live snapshot";
 // Plant-style fields kept from the first Explorer, so nothing regresses (from the per-inverter Day endpoint, or the plant day series).
@@ -72,6 +76,10 @@ export function buildExplorerData({ from, to, paramSeries = [], snapDays = [], s
       for (const p of s.series || []) put(`${d.date} ${hm(p.t)}`, key, p.value);
     });
   }
+  for (const row of rows.values()) {
+    const parts = PV_IDS.map((id) => row[`p.${id}`]).filter(isNum);
+    if (parts.length) row[PV_KEY] = parts.reduce((a, b) => a + b, 0);
+  }
   return { data: [...rows.values()].sort((a, b) => a.k.localeCompare(b.k)), strings: [...strings.values()] };
 }
 
@@ -127,6 +135,31 @@ function csvOf(data, defs) {
   return [head, ...body].join("\n");
 }
 
+function FieldGroup({ g, items, sel, setSel, toggle }) {
+  return (
+    <div className="nz-fieldgroup" style={{ marginTop: 14 }}>
+      <div className="nz-toolbar" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+        <p className="nz-caption nz-muted nz-eyebrow" style={{ margin: 0 }}>{g} <span className="nz-num">({items.length})</span></p>
+        <div className="nz-row">
+          <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel([...sel, ...items.map((d) => d.key)])} aria-label={`Select all ${g}`}>Select all</button>
+          <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel(sel.filter((k) => !items.some((d) => d.key === k)))} aria-label={`Clear ${g}`}>Clear</button>
+        </div>
+      </div>
+      <div className="nz-chips">
+        {items.map((c) => {
+          const tip = c.id != null ? `${c.raw || c.label}, parameter ${c.id}${c.also && c.also.length ? `, also id ${c.also.join(", ")}` : ""}${c.hasData === false ? ", no data for this inverter" : ""}` : c.derived ? `${c.raw}` : undefined;
+          return (
+            <button key={c.key} type="button" className="nz-chip nz-chip--stack" aria-pressed={sel.includes(c.key)} onClick={() => toggle(c.key)} title={tip}>
+              <span>{c.label}{c.unit ? <span className="nz-chip__unit">{c.unit}</span> : null}</span>
+              {c.raw && c.raw !== c.label ? <span className="nz-chip__sub">{c.raw}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ExplorerTab({ labels, sn, plantId, isAdmin = false, model = "" }) {
   const today = dateFor("day");
   const [range, setRange] = useState({ from: today, to: today });
@@ -141,25 +174,30 @@ export function ExplorerTab({ labels, sn, plantId, isAdmin = false, model = "" }
   const catalogReady = !cat.loading;
   const catalogEmpty = catalogReady && params.length === 0;
 
-  // Fields: catalog parameters (key p.<id>) plus the Live snapshot group.
+  // Fields: catalog parameters (key p.<id>, the server already merged duplicate label+unit ids), the derived PV total, plus the Live snapshot group.
   const [snapState, setSnapState] = useState({ loading: false, days: [], plantLevel: false, error: null });
-  const defsBase = useMemo(() => [
-    ...params.map((p) => ({ key: `p.${p.id}`, id: p.id, label: p.label, unit: p.unit || "", group: p.category, sample: p.sample })),
-    ...SNAP.map((s) => ({ key: s.key, label: s.label, unit: s.unit, group: SNAP_GROUP, color: s.color })),
-  ], [params]);
-  const defaults = useMemo(() => {
-    const pv = params.find((p) => (roleOf(p.label, p.unit) || {}).role === "pv");
-    const load = params.find((p) => (roleOf(p.label, p.unit) || {}).role === "load");
-    const pick = [pv, load].filter(Boolean).map((p) => `p.${p.id}`);
-    return pick.length ? pick : params.length ? params.slice(0, 2).map((p) => `p.${p.id}`) : ["snap.pv", "snap.load"];
+  const [showEmpty, setShowEmpty] = useState(false);
+  const defsBase = useMemo(() => {
+    const list = params.map((p) => ({ key: `p.${p.id}`, id: p.id, label: p.name || p.label, raw: p.label, unit: p.unit || "", group: p.group || p.category, sample: p.sample, also: p.also || [], hasData: p.hasData !== false && p.sample != null }));
+    const pv = PV_IDS.map((id) => list.find((d) => d.id === id)).filter(Boolean);
+    if (pv.length) list.push({ key: PV_KEY, label: "PV total power", raw: "P-pv-L1 + L2 + L3", unit: "W", group: "Power", also: [], hasData: pv.some((d) => d.hasData), derived: true });
+    return [...list, ...SNAP.map((s) => ({ key: s.key, label: s.label, unit: s.unit, group: SNAP_GROUP, color: s.color, also: [], hasData: true }))];
   }, [params]);
+  const defaults = useMemo(() => {
+    const have = new Set(defsBase.map((d) => d.key));
+    const pick = DEFAULT_KEYS.filter((k) => have.has(k));
+    if (pick.length) return pick;
+    const first = defsBase.filter((d) => d.key.startsWith("p.") && d.hasData).slice(0, 4).map((d) => d.key);
+    return first.length ? first : ["snap.pv", "snap.load"];
+  }, [defsBase]);
   const known = useMemo(() => new Set([...defsBase.map((d) => d.key), ...snapState.days.flatMap((d) => ((d.data && d.data.strings) || []).map((s, i) => `snap.str.${s.label || `PV${i + 1}`}`))]), [defsBase, snapState.days]);
   const sel = useMemo(() => {
     const base = Array.isArray(picked) ? picked.filter((k) => known.has(k) || k.startsWith("snap.str.")) : defaults;
     return catalogReady ? base : [];
   }, [picked, known, defaults, catalogReady]);
   const wantSnap = sel.some((k) => k.startsWith("snap."));
-  const ids = useMemo(() => sel.filter((k) => k.startsWith("p.")).map((k) => Number(k.slice(2))).filter(Number.isFinite), [sel]);
+  // Only the selected ids are requested (the server sends them 20 at a time); the PV total needs its three string ids.
+  const ids = useMemo(() => [...new Set([...sel.filter((k) => k.startsWith("p.")).map((k) => Number(k.slice(2))).filter(Number.isFinite), ...(sel.includes(PV_KEY) ? PV_IDS : [])])], [sel]);
   const idsKey = ids.join(",");
 
   const [pState, setPState] = useState({ loading: false, series: [], error: null, mode: null });
@@ -209,9 +247,13 @@ export function ExplorerTab({ labels, sn, plantId, isAdmin = false, model = "" }
   const setSel = (keys) => setPicked([...new Set(keys)].slice(0, MAX_SEL));
   const toggle = (k) => setSel(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]);
   const q = search.trim().toLowerCase();
-  const matches = (d) => !q || d.label.toLowerCase().includes(q) || String(d.id ?? "").includes(q) || d.group.toLowerCase().includes(q) || String(d.unit).toLowerCase() === q;
+  const matches = (d) => !q || d.label.toLowerCase().includes(q) || String(d.raw || "").toLowerCase().includes(q) || String(d.id ?? "") === q || (d.also || []).some((x) => String(x) === q) || d.group.toLowerCase().includes(q) || String(d.unit).toLowerCase() === q;
+  const visible = (d) => matches(d) && (showEmpty || d.hasData !== false || sel.includes(d.key));
   const groupNames = [...new Set(allDefs.map((d) => d.group))];
-  const shownGroups = groupNames.map((g) => ({ g, items: allDefs.filter((d) => d.group === g && matches(d)) })).filter((x) => x.items.length);
+  const shownGroups = groupNames.map((g) => ({ g, items: allDefs.filter((d) => d.group === g && visible(d)) })).filter((x) => x.items.length);
+  const hiddenEmpty = allDefs.filter((d) => matches(d) && d.hasData === false && !sel.includes(d.key)).length;
+  const primary = shownGroups.filter((x) => PRIMARY_GROUPS.includes(x.g));
+  const more = shownGroups.filter((x) => !primary.includes(x));
 
   const clamp = (r) => {
     let { from, to } = r;
@@ -257,22 +299,16 @@ export function ExplorerTab({ labels, sn, plantId, isAdmin = false, model = "" }
         <input id="x-search" type="search" className="nz-input" placeholder="Search by name, id or unit" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" spellCheck={false} />
         {cat.loading ? <div style={{ marginTop: 12 }}><Skel h={72} /></div> : null}
         {!cat.loading && !shownGroups.length ? <p className="nz-small nz-muted" style={{ marginTop: 12 }}>No field matches "{search}".</p> : null}
-        {shownGroups.map(({ g, items }) => (
-          <div key={g} className="nz-fieldgroup" style={{ marginTop: 14 }}>
-            <div className="nz-toolbar" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-              <p className="nz-caption nz-muted nz-eyebrow" style={{ margin: 0 }}>{g} <span className="nz-num">({items.length})</span></p>
-              <div className="nz-row">
-                <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel([...sel, ...items.map((d) => d.key)])} aria-label={`Select all ${g}`}>Select all</button>
-                <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel(sel.filter((k) => !items.some((d) => d.key === k)))} aria-label={`Clear ${g}`}>Clear</button>
-              </div>
-            </div>
-            <div className="nz-chips">
-              {items.map((c) => (
-                <button key={c.key} type="button" className="nz-chip" aria-pressed={sel.includes(c.key)} onClick={() => toggle(c.key)} title={c.id != null ? `Parameter ${c.id}` : undefined}>{c.label}{c.unit ? <span className="nz-chip__unit">{c.unit}</span> : null}</button>
-              ))}
-            </div>
-          </div>
-        ))}
+        {primary.map((x) => <FieldGroup key={x.g} {...x} sel={sel} setSel={setSel} toggle={toggle} />)}
+        {more.length ? (
+          <details className="nz-more" open={Boolean(q)} style={{ marginTop: 14 }}>
+            <summary className="nz-small nz-muted" style={{ cursor: "pointer", minHeight: "var(--nz-tap)", display: "flex", alignItems: "center" }}>More groups ({more.map((x) => x.g).join(", ")})</summary>
+            {more.map((x) => <FieldGroup key={x.g} {...x} sel={sel} setSel={setSel} toggle={toggle} />)}
+          </details>
+        ) : null}
+        <div className="nz-row" style={{ marginTop: 14 }}>
+          <button type="button" className="nz-chip" aria-pressed={showEmpty} onClick={() => setShowEmpty((v) => !v)}>Show parameters with no data{hiddenEmpty && !showEmpty ? ` (${hiddenEmpty})` : ""}</button>
+        </div>
         <div className="nz-row" style={{ marginTop: 14 }}>
           <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked([])} disabled={!sel.length}>Clear all</button>
           <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked(null)}>Reset to defaults</button>

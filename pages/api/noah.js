@@ -163,15 +163,16 @@ export default async function handler(req, res) {
       if (!Array.isArray(body.sns)) return res.json(results[0]);
       return res.json({ results, sum: sumEnergy(results) });
     }
-    // paramcatalog {model?} -> {params:[{id,label,unit,sample,category,model}], groups:[{category,items}], count}  (any signed-in user with an account)
+    // paramcatalog {model?} -> {params:[{id,label,name,unit,sample,category,group,model,also:[ids],hasData}], groups:[{category:<explorer group>,items}], count, total}
+    //   One entry per label+unit (15K family id preferred, the others in `also`), categories recomputed from the real labels. (any signed-in user with an account)
     if (action === "paramcatalog") {
       return res.json(buildCatalog(await loadCatalogRows(sb), String(body.model || "")));
     }
     // inverterparams {sn, date, edate?, ids:[catalog ids]} -> {sn, from, to, mode:"range"|"perday", series:[{key,id,label,unit,points:[{t,v}]}], errors}
-    //   t is "HH:mm" for one day, "YYYY-MM-DD HH:mm" for several (max 7 days, 40 ids).
+    //   t is "HH:mm" for one day, "YYYY-MM-DD HH:mm" for several (max 7 days, 60 ids, requested 20 at a time).
     if (action === "inverterparams") {
       const sn = String(body.sn || "");
-      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 40);
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 60);
       if (!sn || !ids.length) return res.status(400).json({ error: "sn and ids required" });
       const from = String(body.date || ymd());
       let to = String(body.edate || from);

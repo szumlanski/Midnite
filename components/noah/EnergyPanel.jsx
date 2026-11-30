@@ -6,6 +6,7 @@ import { EmptyState, ErrorNote, Skel } from "./ui";
 import { EnergyChart } from "./EnergyChart";
 import { inverterColor } from "./tokens";
 import { SummaryTiles, totalsFromDay } from "./SummaryTiles";
+import { bucket5 } from "@/lib/noah/invday";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TITLES = { day: "Day", month: "Month", year: "Year" };
@@ -22,7 +23,7 @@ export function Pager({ kind, date, onChange }) {
   );
 }
 
-const tkey = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t)); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : String(t); };
+const tkey = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t)); return m ? bucket5(`${m[1]}:${m[2]}`) : String(t); }; // 5 minute buckets: inverter clocks are offset from each other
 const hasEnergy = (rows) => rows.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
 
 // sns = the selected inverters when it is a strict subset (null = whole plant). allSns/labels = every inverter of the plant.
@@ -42,10 +43,12 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
   const { error, loading, refresh } = fallback ? { ...plantApi, loading: plantApi.loading || (!plantApi.data && !plantApi.error) } : api;
   const results = perInv && api.data && Array.isArray(api.data.results) ? api.data.results : [];
   let data = fallback ? plantApi.data : perInv ? (api.data && api.data.sum ? { ...api.data.sum, strings: reqSns.length === 1 && results[0] ? results[0].strings : null } : null) : api.data;
-  // Micro inverter (AC-coupled solar) is not an inverter of the list: add it from the plant day series.
+  // Micro inverter (AC-coupled solar) for the whole plant: the plant day series is the reference (each inverter's own P-micro may repeat the same
+  // unit on a parallel stack), so pv = per-inverter DC + plant micro. A subset keeps the per-inverter P-micro readings.
   if (!fallback && perInv && kind === "day" && !sns && data && plantApi.data && Array.isArray(plantApi.data.series)) {
-    const micro = new Map(plantApi.data.series.filter((r) => r.micro > 0).map((r) => [tkey(r.t), r.micro]));
-    if (micro.size) data = { ...data, series: data.series.map((r) => (micro.has(tkey(r.t)) ? { ...r, micro: micro.get(tkey(r.t)), pv: (r.pv || 0) + micro.get(tkey(r.t)) } : r)) };
+    const micro = new Map();
+    for (const r of plantApi.data.series) if (r.micro > 0) micro.set(tkey(r.t), r.micro);
+    data = { ...data, series: data.series.map((r) => { const m = micro.get(tkey(r.t)) || 0; return { ...r, micro: m, pv: (r.pvDc ?? r.pv ?? 0) + m }; }) };
   }
   const perInvList = !fallback && kind === "day" && results.length > 1
     ? results.map((r) => ({ sn: r.sn, name: labels[r.sn] || String(r.sn).slice(-4), color: inverterColor(Math.max(0, allSns.indexOf(r.sn))), series: r.series || [] }))

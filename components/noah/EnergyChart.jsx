@@ -62,7 +62,7 @@ export function EnergyChart({ kind, series, unit, strings, perInv }) {
     const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0);
     const present = [
       ...(strs.length ? strs.map((s) => ({ id: s.id, name: s.name, color: s.color })) : []),
-      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || (s.id !== "pvDc" && s.id !== "micro")) && data.some((d) => isNum(d[s.id]))),
+      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || s.id !== "pvDc") && data.some((d) => isNum(d[s.id]) && (s.id !== "micro" || d.micro > 0))),
     ];
     return (
       <div>
@@ -78,7 +78,7 @@ export function EnergyChart({ kind, series, unit, strings, perInv }) {
               <Tooltip content={<Tip unit={unit} />} />
               {strs.map((s) => shown(s.id) && <Area key={s.id} yAxisId="p" type="monotone" stackId="pv" dataKey={s.id} name={s.name} stroke={s.color} fill={s.color} fillOpacity={0.5} strokeWidth={1.2} dot={false} isAnimationActive={false} />)}
               {!strs.length && shown("pvDc") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="pvDc" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
-              {!strs.length && shown("micro") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="micro" name="Micro inverter" stroke={SERIES.MICRO} fill={SERIES.MICRO} fillOpacity={0.45} strokeWidth={1.2} dot={false} isAnimationActive={false} />}
+              {shown("micro") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="micro" name="Micro inverter" stroke={SERIES.MICRO} fill={SERIES.MICRO} fillOpacity={0.45} strokeWidth={1.2} dot={false} isAnimationActive={false} />}
               {shown("loadNeg") && <Area yAxisId="p" type="monotone" dataKey="loadNeg" name="Consumption" stroke={SERIES.LOAD} fill={SERIES.LOAD} fillOpacity={0.3} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("gridNet") && <Line yAxisId="p" type="monotone" dataKey="gridNet" name="Grid" stroke={SERIES.GRID_IMPORT} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
               {shown("battery") && <Line yAxisId="p" type="monotone" dataKey="battery" name="Battery" stroke={SERIES.BATTERY} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
@@ -123,7 +123,7 @@ function InvDay({ perInv, rows, hidden, onToggle, common }) {
   const data = rows.map((r) => {
     const key = tkey(r.t);
     const o = { t: r.t, micro: isNum(r.micro) && r.micro > 0 ? r.micro : null, gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null, battery: r.battery ?? null, soc: r.soc ?? null };
-    for (const p of inv) { const q = p.by.get(key); o[`pv_${p.k}`] = q && isNum(q.pv) ? q.pv : null; o[`ld_${p.k}`] = q && isNum(q.load) ? -q.load : null; }
+    for (const p of inv) { const q = p.by.get(key); const dc = q ? (isNum(q.pvDc) ? q.pvDc : q.pv) : null; o[`pv_${p.k}`] = isNum(dc) ? dc : null; o[`ld_${p.k}`] = q && isNum(q.load) ? -q.load : null; }
     return o;
   });
   const shown = (id) => !hidden.includes(id);
