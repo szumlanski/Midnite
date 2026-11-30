@@ -1,0 +1,923 @@
+[
+ {
+  "code": "F1",
+  "name": "DC Inversed Failure",
+  "manual_name": "DC_Inversed_Failure",
+  "plain_english": "The inverter noticed a DC polarity or direction change. On a system with more than one inverter, this normally just means one of them was switched off.",
+  "severity": "info",
+  "self_resets": "yes",
+  "first_checks": [
+   "Check whether one inverter in a multi-inverter system was turned off on purpose.",
+   "If it was, no action is needed; the message should clear.",
+   "If the message stays on a single-inverter system, note when it started and call your installer."
+  ],
+  "manual_says": "If you have parallel systems and turn one system off, you will get this notification. NOT a fault.",
+  "likely_causes": [
+   "Manual: Turning off one inverter in a parallel system produces this notification; it is NOT a fault.",
+   "Field: no reliable reports found beyond the manual wording"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F8",
+  "name": "GFDI Relay Failure",
+  "manual_name": "GFDI_Relay_Failure",
+  "plain_english": "The inverter detected electrical current leaking to ground, or a missing ground/neutral connection. It usually points to a wiring or bonding issue, not a failed part.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note whether it appeared right after new wiring, a generator hookup, or a service visit.",
+   "Do not open the inverter or panel; this needs a qualified person.",
+   "Call your installer and tell them the code and when it started."
+  ],
+  "manual_says": "Check for continuity on the inverter's neutral and ground. Ensure there is only ONE neutral-to-ground bond in the system. Current Leakage from inverter AC output to Ground, check Ground and neutral are connected at the main panel.",
+  "likely_causes": [
+   "Manual: Ground and neutral are not connected at the main panel (needs exactly one neutral-to-ground bond in the system).",
+   "Manual: Current leakage from the inverter AC output to ground.",
+   "Field: An installer reports F08 shows up when the inverter is powered before the neutral-to-ground bond is made downstream, and it clears once the system is fully commissioned.",
+   "Field: Sol-Ark tech support suggested disconnecting the PV array to rule it out as the source of the leakage."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "RE-wrenches: I usually get the 08 GFDI error when I haven't bonded neutral to ground",
+    "url": "https://www.mail-archive.com/re-wrenches@lists.re-wrenches.org/msg33084.html"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F13",
+  "name": "Grid Mode change",
+  "manual_name": "Grid_Mode_change",
+  "plain_english": "The inverter changed its grid or battery operating mode. This is a notice, not a fault, and often shows after settings are changed.",
+  "severity": "info",
+  "self_resets": "yes",
+  "first_checks": [
+   "Think back: were any Grid or Battery settings changed recently?",
+   "If you switched from No Battery to Battery mode, call your installer to power the system down completely and restart it.",
+   "If it keeps repeating with no settings changes, call your installer."
+  ],
+  "manual_says": "This happens when not using batteries or if Grid Input settings are changed. This is a notification, NOT a fault. If you switch from No Batt to Battery mode, power down completely to restart.",
+  "likely_causes": [
+   "Manual: Happens when not using batteries or when Grid Input settings are changed.",
+   "Manual: Switching from No Batt to Battery mode requires a complete power down and restart."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F15",
+  "name": "AC OverCurr Failure",
+  "manual_name": "AC_OverCurr_Failure",
+  "plain_english": "The inverter's AC output was pulling more current than it can safely supply, usually because too many big appliances were running at once.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads (AC units, dryer, oven, well pump, EV charger).",
+   "Let the inverter restart, then add loads back one at a time.",
+   "If it returns with a light load, call your installer."
+  ],
+  "manual_says": "It is usually caused by Loads too large for the inverter. If Off-Grid, the battery discharge Amps are programmed too low. Overloads can result in F15, F18, F20, or F26.",
+  "likely_causes": [
+   "Manual: Loads too large for the inverter.",
+   "Manual: Off-grid, battery discharge amps programmed too low.",
+   "Manual: Overloads can also show up as F18, F20 or F26.",
+   "Field: no reliable reports found specific to F15"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F16",
+  "name": "GFCI Failure",
+  "manual_name": "GFCI_Failure",
+  "plain_english": "The inverter sensed a ground fault, meaning current is escaping to ground. Most often this is damaged or wet solar wiring, or a double ground/neutral connection.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note whether it happens after rain or only in the morning when it is damp.",
+   "If a portable generator is connected, disconnect it and see if the fault clears.",
+   "Do not touch or open solar wiring; call your installer."
+  ],
+  "manual_says": "Ground fault. Check PV+ or PV- wiring (which must be ungrounded). Exposed PV conductors + rain can also cause. Check that the neutral line and Ground are not double-bonded (common with portable generators).",
+  "likely_causes": [
+   "Manual: PV+ or PV- wiring is grounded (it must be ungrounded).",
+   "Manual: Exposed PV conductors combined with rain or moisture.",
+   "Manual: Neutral and ground double-bonded, common with portable generators.",
+   "Field: no independent field reports specific to F16 found; search results only repeated the manual text"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F18",
+  "name": "Tz AC OverCurr Fault",
+  "manual_name": "Tz_AC_OverCurr_Fault",
+  "plain_english": "The AC output current spiked too high, from an overloaded output or generator, or a short in AC wiring. In rare cases the inverter itself is defective.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads and restart; add them back one at a time.",
+   "If running on a generator, reduce what the generator is asked to supply.",
+   "If it repeats with light load, call your installer."
+  ],
+  "manual_says": "Overloaded the Load Output (reduce loads) or overloaded a generator (reduce Gen Start A). Wiring Short on AC Side can also cause this error. Overloads can result in F15, F18, F20, or F26.",
+  "likely_causes": [
+   "Manual: Load output overloaded, or a generator overloaded (reduce Gen Start A).",
+   "Manual: Wiring short on the AC side.",
+   "Field: On an off-grid four-inverter parallel system, one unit repeatedly threw F18 and F34 even when isolated; Sol-Ark tier 1 support had it run standalone and the installer concluded the unit was internally defective.",
+   "Field: A DIY Solar Forum user reported F18 on a grid-tied pair of 12K units as soon as batteries reached full, with low load; no confirmed cause in the thread I could see (page could not be opened, search snippet only)."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "RE-wrenches: off-grid quad Sol-Ark with repeated F18/F34",
+    "url": "https://go.mail-archive.com/re-wrenches@lists.re-wrenches.org/msg33792.html"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F20",
+  "name": "Tz Dc OverCurr Fault",
+  "manual_name": "Tz_Dc_OverCurr_Fault",
+  "plain_english": "Too much DC current flowed, either from the battery (a big load starting up) or from the solar panels. The inverter shut down to protect itself.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note what was running when it tripped (AC compressor, heat pump, well pump).",
+   "Turn off large loads and restart the system.",
+   "If it repeats daily, call your installer to check battery settings and solar string wiring."
+  ],
+  "manual_says": "It is typically caused by DC current from the battery that is too large (ex: 4 Ton AC Unit) or too much PV current (3 or more strings in parallel). Overloads can result in F15, F18, F20, or F26.",
+  "likely_causes": [
+   "Manual: Battery DC current too large, for example a 4 ton AC unit starting.",
+   "Manual: Too much PV current, 3 or more strings in parallel.",
+   "Manual: Grounded PV wire can cause F20 (also F23, F26).",
+   "Field: An EG4 battery user with a Sol-Ark 15K had F20 daily; an EG4 rep suggested battery/inverter setup values might be too high, and the contractor suspected a PV input running near its 26 A limit (just over 24 A on two strings). No confirmed fix as of the last post."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "EG4 Community Forum: EG4 280Ah with Sol-Ark 15K having F20 errors",
+    "url": "https://forum.eg4electronics.com/community/forum/48v-eg4-wallmount-indoor-280ah-battery-with-sol-ark-15k-having-f20-errors/"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F22",
+  "name": "Tz EmergStop Fault",
+  "manual_name": "Tz_EmergStop_Fault",
+  "plain_english": "An emergency stop signal was triggered, so the inverter shut itself off. This normally means an external stop input (such as a rapid shutdown or e-stop device) was activated or is wired wrong.",
+  "severity": "fault",
+  "self_resets": "no",
+  "first_checks": [
+   "Check whether anyone pressed an emergency stop or shutdown switch connected to the system.",
+   "Do not open the inverter or touch its signal wiring.",
+   "Call your installer."
+  ],
+  "manual_says": "Initiated Emergency Stop; see sensor pinout table.",
+  "likely_causes": [
+   "Manual: Emergency Stop was initiated; refer to the sensor pinout table.",
+   "Field: no reliable reports found"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F24",
+  "name": "DC Insulation Fault",
+  "manual_name": "DC_Insulation_Fault",
+  "plain_english": "The inverter found the solar wiring is not insulated well from ground, usually from exposed wire and moisture. It is the same family of problem as F16.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note whether it happens after rain or in damp mornings.",
+   "Do not touch or inspect solar wiring yourself.",
+   "Call your installer to test the panel wiring."
+  ],
+  "manual_says": "An exposed PV conductor combined with moisture is faulting (can cause F16, F24, and F26).",
+  "likely_causes": [
+   "Manual: Exposed PV conductor combined with moisture (can also cause F16 and F26).",
+   "Field: no reliable reports found. One 8K manual copy in search results says F24 can be a parallel communication error, which conflicts with the 15K manual; not opened, so unverified."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F25",
+  "name": "DC Feedback Fault",
+  "manual_name": "DC_Feedback_Fault",
+  "plain_english": "The inverter is set to expect a battery but cannot find one. It is usually a settings mismatch when no battery is connected.",
+  "severity": "warning",
+  "self_resets": "no",
+  "first_checks": [
+   "Check whether the battery is switched on and its breaker is closed.",
+   "If you have no battery, call your installer to turn off the Activate Battery setting.",
+   "If you do have a battery and it is on, call your installer."
+  ],
+  "manual_says": "No battery connection to the Inverter and Activate Battery is enabled. Disable Activate Battery in settings while no battery is connected.",
+  "likely_causes": [
+   "Manual: No battery connected to the inverter while Activate Battery is enabled.",
+   "Field: no reliable reports found beyond the manual text"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F26",
+  "name": "BusUnbalance Fault",
+  "manual_name": "BusUnbalance_Fault",
+  "plain_english": "The two halves of the inverter's internal DC bus are out of balance, usually because one 120 V side of your home is carrying much more load than the other.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off big 120 V loads and restart the system.",
+   "If off-grid, make sure nothing DC-powered is plugged into the AC output.",
+   "If it repeats, call your installer to rebalance loads and check solar wiring."
+  ],
+  "manual_says": "Too much load on one leg (L1 or L2) vs. the other leg or DC loads on the AC output when Off-Grid. Grounded PV+/- wire can cause F20, F23, or F26.",
+  "likely_causes": [
+   "Manual: Too much load on one leg (L1 or L2) compared to the other.",
+   "Manual: DC loads on the AC output when off-grid.",
+   "Manual: Grounded PV+/- wire (can also cause F20, F23).",
+   "Manual: Exposed PV conductor with moisture can also cause F26.",
+   "Field: no reliable reports found"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F29",
+  "name": "Parallel Canbus Fault",
+  "manual_name": "Parallel_Canbus_Fault",
+  "plain_english": "The inverters in a multi-inverter (parallel) setup cannot talk to each other.",
+  "severity": "fault",
+  "self_resets": "no",
+  "first_checks": [
+   "Note whether every inverter in the stack shows a fault.",
+   "Do not touch the communication cables yourself.",
+   "Call your installer."
+  ],
+  "manual_says": "Usually, a communication error for parallel systems. Check cables, and Modbus addresses.",
+  "likely_causes": [
+   "Manual: Usually a communication error for parallel systems; check cables and Modbus addresses.",
+   "Field: no reliable Sol-Ark specific field reports found (related Sunsynk and Deye forum posts mention cable or firmware mismatch, not verified for Sol-Ark)."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F30",
+  "name": "AC MainContactor Fault",
+  "manual_name": "AC_MainContactor_Fault",
+  "plain_english": "The inverter's grid connection switch (contactor) is not behaving as expected.",
+  "severity": "fault",
+  "self_resets": "no",
+  "first_checks": [
+   "Note whether the Normal light stays on after the grid is off.",
+   "Do not open the inverter or disconnect the grid yourself.",
+   "Call your installer."
+  ],
+  "manual_says": "Possibly caused by fused grid relay. Disconnect grid from inverter. If Normal light stays on, the grid relay is likely fused. Otherwise, contact Sol-Ark Technical Support.",
+  "likely_causes": [
+   "Manual: Possibly a fused grid relay; if the Normal light stays on with the grid disconnected, the relay is likely fused.",
+   "Field: no reliable field reports found; Savant's guide only says to contact Sol-Ark."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F31",
+  "name": "Soft Start Failed",
+  "manual_name": "Soft_Start_Failed",
+  "plain_english": "The inverter could not start a large motor load, such as a well pump or air conditioner compressor.",
+  "severity": "warning",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note which appliance started right before the fault.",
+   "Turn that appliance off and wait a minute before restarting it.",
+   "If it repeats with the same appliance, call your installer."
+  ],
+  "manual_says": "Soft Start of the large motor failed.",
+  "likely_causes": [
+   "Manual: Soft start of a large motor failed.",
+   "Field: Well pump or compressor start-up surge is larger than the inverter can supply; a forum user with a Sol-Ark 12K was told by Sol-Ark to add a soft starter to the pump (seen in a search summary, thread not opened)."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F34",
+  "name": "AC Overload Fault",
+  "manual_name": "AC_Overload_Fault",
+  "plain_english": "The inverter is being asked for more power than it can supply, or a load is shorted.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads such as AC units, dryers and ovens.",
+   "Wait for the inverter to restart or clear the fault on its screen.",
+   "If it returns with few loads on, call your installer."
+  ],
+  "manual_says": "AC Overload or load shorted. Reduce heavy loads.",
+  "likely_causes": [
+   "Manual: AC overload or load shorted; reduce heavy loads.",
+   "Field: Large loads such as AC units over 4 tons (Sol-Ark 12K manual troubleshooting text, generic AC overload entry).",
+   "Field: Transfer switch or subpanel wiring problems (same text)."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Sol-Ark 12K Install Manual, Troubleshooting (ManualsLib)",
+    "url": "https://www.manualslib.com/manual/1828091/Sol-Ark-12k.html?page=40"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F35",
+  "name": "AC NoUtility Fault",
+  "manual_name": "AC_NoUtility_Fault",
+  "plain_english": "The inverter lost its grid connection.",
+  "severity": "info",
+  "self_resets": "yes",
+  "first_checks": [
+   "Check whether utility power is out in your area.",
+   "Check that the main breaker feeding the inverter is on.",
+   "If the grid is fine and it keeps happening, call your installer."
+  ],
+  "manual_says": "Grid connection lost.",
+  "likely_causes": [
+   "Manual: Grid connection lost.",
+   "Field: no reliable Sol-Ark specific reports found; most likely a utility outage or breaker."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F37",
+  "name": "DCLLC Soft Over Cur",
+  "manual_name": "DCLLC_Soft_Over_Cur",
+  "plain_english": "The inverter's battery or solar power stage sensed too much current (caught by software).",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads.",
+   "Note the time and what was running.",
+   "If it repeats, call your installer."
+  ],
+  "manual_says": "Software DC overcurrent.",
+  "likely_causes": [
+   "Manual: Software DC overcurrent.",
+   "Field: Related Sol-Ark DC overload text points to large battery current (example: 4 ton AC unit) or more than 2 PV strings in parallel (Savant guide and 12K manual; written for F20 and DC overload, not F37 specifically)."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Sol-Ark 12K Install Manual, Troubleshooting (ManualsLib)",
+    "url": "https://www.manualslib.com/manual/1828091/Sol-Ark-12k.html?page=40"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F39",
+  "name": "DCLLC Over Current",
+  "manual_name": "DCLLC_Over_Current",
+  "plain_english": "The inverter's battery or solar power stage tripped a hardware over-current protection.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads.",
+   "Note the time and what was running.",
+   "Call your installer if it happens more than once."
+  ],
+  "manual_says": "Hardware DC overcurrent.",
+  "likely_causes": [
+   "Manual: Hardware DC overcurrent.",
+   "Field: Related Sol-Ark DC overload text points to large battery current or too many PV strings in parallel (not F39 specific)."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Sol-Ark 12K Install Manual, Troubleshooting (ManualsLib)",
+    "url": "https://www.manualslib.com/manual/1828091/Sol-Ark-12k.html?page=40"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F40",
+  "name": "Batt Over Current",
+  "manual_name": "Batt_Over_Current",
+  "plain_english": "The batteries were asked to deliver more current than their limit allows.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Turn off large loads.",
+   "Check the battery display for its own alarms.",
+   "If it repeats, call your installer."
+  ],
+  "manual_says": "Batteries exceeded their current discharge limit.",
+  "likely_causes": [
+   "Manual: Batteries exceeded their current discharge limit.",
+   "Field: no reliable field reports opened; a search summary of an 8K manual table mentions wrong battery settings or a lithium BMS shutdown (page not opened, unclear which code it belongs to)."
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F41",
+  "name": "Parallel System Stop Fault",
+  "manual_name": "Parallel_System_Stop_Fault",
+  "plain_english": "One inverter in a multi-inverter system faulted, so the others disconnected from the grid.",
+  "severity": "warning",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Find which inverter shows a different fault code.",
+   "Look up that first fault code.",
+   "Call your installer if it keeps happening."
+  ],
+  "manual_says": "If one system faults in parallel, this normal fault will register on the other units as they disconnect from the grid.",
+  "likely_causes": [
+   "Manual: Normal fault that registers on other units when one system faults in parallel.",
+   "Field: no reliable reports opened; search summaries suggest it is usually a knock-on of another unit's fault."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F45",
+  "name": "AC UV OverVolt Fault",
+  "manual_name": "AC_UV_OverVolt_Fault",
+  "plain_english": "The grid voltage dropped too low, so the inverter disconnected to protect itself.",
+  "severity": "info",
+  "self_resets": "yes",
+  "first_checks": [
+   "Wait a few minutes for the grid to settle.",
+   "Ask neighbors if they saw flickering or outages.",
+   "If it repeats often, call your installer."
+  ],
+  "manual_says": "Grid under voltage causes a disconnect. This will self-reset when the grid stabilizes.",
+  "likely_causes": [
+   "Manual: Grid under-voltage causes a disconnect and self-resets when the grid stabilizes.",
+   "Field: no confirmed cause found; a DIY Solar Forum 12K thread reports repeated grid disconnects the utility could not explain (seen in a search summary, page not opened)."
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power: Troubleshooting Guide - Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F46",
+  "name": "Battery Backup Fault",
+  "manual_name": "Battery_Backup_Fault",
+  "plain_english": "The inverter lost contact with the other inverters it is paired with in a parallel system. It usually points to a cable or setup issue, not a failed unit.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Note whether all inverters in the stack are powered on",
+   "Look at the front screens for other fault codes",
+   "Do not unplug or re-seat communication cables yourself",
+   "Call your installer to check parallel cables and unit numbering"
+  ],
+  "manual_says": "Cannot communicate with other parallel systems. Verify that the Master is set to 1, the Slaves are set to 2-9, and the Ethernet cables are connected.",
+  "likely_causes": [
+   "Manual: Master not set to 1 or slaves not set to 2-9",
+   "Manual: Ethernet communication cable between units disconnected",
+   "Field: Wrong cable type or cable in the wrong RJ45 port (CAT5E or better needed)",
+   "Field: Modbus serial numbers duplicated or missing between units"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F47",
+  "name": "AC OverFreq Fault",
+  "manual_name": "AC_OverFreq_Fault",
+  "plain_english": "The utility power frequency went too high, so the inverter disconnected from the grid to protect itself. It normally clears on its own once the grid settles.",
+  "severity": "warning",
+  "self_resets": "yes",
+  "first_checks": [
+   "Wait a few minutes for the inverter to reconnect",
+   "Check whether the neighborhood had an outage or flicker",
+   "If a generator is connected, note whether it was running",
+   "Call your installer if it repeats several times a day"
+  ],
+  "manual_says": "Grid over Frequency (common in power outages) causes disconnect. Will self-reset when grid stabilizes.",
+  "likely_causes": [
+   "Manual: Grid over frequency, common during power outages and restoration",
+   "Field: Utility switching transients when power is restored",
+   "Field: Generator running at a high frequency",
+   "Field: Grid connect frequency limits set too narrow (installer setting)"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F48",
+  "name": "AC UnderFreq Fault",
+  "manual_name": "AC_UnderFreq_Fault",
+  "plain_english": "The utility power frequency dropped too low, so the inverter disconnected from the grid. It normally clears on its own once the grid settles.",
+  "severity": "warning",
+  "self_resets": "yes",
+  "first_checks": [
+   "Wait a few minutes for the inverter to reconnect",
+   "Check whether the neighborhood had an outage or flicker",
+   "If a generator is connected, reduce what is running on it",
+   "Call your installer if it repeats several times a day"
+  ],
+  "manual_says": "Grid under Frequency (common in power outages) causes a disconnect. Will self-reset when grid stabilizes.",
+  "likely_causes": [
+   "Manual: Grid under frequency, common during power outages",
+   "Field: Utility under-frequency events or restoration transients",
+   "Field: Overloaded generator pulling its frequency down",
+   "Field: Grid connect frequency limits set too narrow (installer setting)"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F55",
+  "name": "DC VoltHigh Fault",
+  "manual_name": "DC_VoltHigh_Fault",
+  "plain_english": "A DC voltage, either from the solar panels or the battery, is higher than the inverter allows. The inverter stops to protect itself.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Check the battery voltage and state of charge on the screen or app",
+   "Note whether it happens on cold, clear mornings",
+   "Do not open the inverter or touch DC wiring",
+   "Call your installer if it repeats"
+  ],
+  "manual_says": "PV may be higher than 500 V. Battery voltage should not be above 59 V.",
+  "likely_causes": [
+   "Manual: PV voltage above 500 V",
+   "Manual: Battery voltage above 59 V",
+   "Field: Cold-weather panel voltage higher than the string was sized for",
+   "Field: Battery charger or BMS overcharging, or absorption/float voltages set too high"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F56",
+  "name": "DC VoltLow Fault",
+  "manual_name": "DC_VoltLow_Fault",
+  "plain_english": "The battery voltage fell too low and the inverter shut down to protect it. This often happens when the battery runs empty during an outage.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Check the battery state of charge",
+   "Reduce big loads and let solar or the grid recharge the battery",
+   "Check whether the battery's own breaker or switch is on",
+   "Call your installer if it trips with a charged battery"
+  ],
+  "manual_says": "Batteries are overly discharged, the inverter is Off-Grid and exceeded the programmed batt discharge current by 20%, or Lithium BMS has shut down. If battery settings are incorrect, this can also happen.",
+  "likely_causes": [
+   "Manual: Battery over-discharged",
+   "Manual: Off-grid load exceeded the programmed discharge current by 20 percent",
+   "Manual: Lithium BMS shut the battery down",
+   "Field: Shutdown or low-battery thresholds set too low for the load",
+   "Field: Battery bank too small for the loads, or loose DC connections"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F58",
+  "name": "BMS Communication Fault",
+  "manual_name": "BMS_Communication Fault",
+  "plain_english": "The inverter is set to talk to a lithium battery's control board but is not hearing from it. Often a communication cable or setting problem.",
+  "severity": "fault",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Check that the battery is powered on",
+   "Look for a warning light on the battery",
+   "Do not unplug or re-seat communication cables yourself",
+   "Call your installer to check the cable and battery protocol setting"
+  ],
+  "manual_says": "Sol-Ark is programmed to BMS Lithium Battery Mode but cannot communicate with a BMS. BMS_Err_Stop is enabled, but cannot communicate with a battery BMS.",
+  "likely_causes": [
+   "Manual: Inverter set to BMS Lithium Battery mode but no BMS communication",
+   "Field: Communication cable wired with the wrong pinout",
+   "Field: Cable plugged into the wrong port (must be the Battery CAN Bus port and the battery CAN port)",
+   "Field: Wrong battery protocol code selected",
+   "Field: Battery powered off or firmware mismatch"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Lithion Battery: Communication problems from Sol-Ark inverter to BMS",
+    "url": "https://lithionbattery.freshdesk.com/support/solutions/articles/73000591542-communication-problems-from-sol-ark-inverter-to-bms"
+   },
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F60",
+  "name": "Gen Volt or Fre Fault",
+  "manual_name": "Gen_Volt_or_Fre_Fault",
+  "plain_english": "The generator's voltage or frequency was outside what the inverter accepts, so it stopped using the generator. Usually a generator problem, not an inverter problem.",
+  "severity": "warning",
+  "self_resets": "yes",
+  "first_checks": [
+   "Check that the generator has fuel and has warmed up",
+   "Turn off big loads while the generator starts",
+   "Do not adjust generator governor or electrical settings yourself",
+   "Call your installer or generator service if it repeats"
+  ],
+  "manual_says": "Generator Voltage or Frequency went outside the allowable range.",
+  "likely_causes": [
+   "Manual: Generator voltage or frequency outside the allowable range",
+   "Field: Generator overloaded at startup",
+   "Field: Generator not warmed up before the inverter connects",
+   "Field: Generator governor or voltage regulator problem",
+   "Field: Inverter generator tolerance set too narrow (installer setting)"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F61",
+  "name": "Button Manual OFF",
+  "manual_name": "Button_Manual_OFF",
+  "plain_english": "One inverter in a paired system was turned off while the main one stayed on. The system flags it because the units must be shut down in order.",
+  "severity": "info",
+  "self_resets": "sometimes",
+  "first_checks": [
+   "Check that every inverter in the stack is switched on",
+   "If one was turned off on purpose, this is expected",
+   "Turn all units back on together, or ask your installer for the right order",
+   "Call your installer if no one turned a unit off"
+  ],
+  "manual_says": "The parallel Slave system turned off without turning off the Master.",
+  "likely_causes": [
+   "Manual: A parallel slave inverter was turned off without turning off the master",
+   "Field: Master and slaves not shut down or restarted in the right order",
+   "Field: A unit was switched off by hand during maintenance"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F63",
+  "name": "Arc Fault",
+  "manual_name": "Arc_Fault",
+  "plain_english": "The inverter detected what looks like an electrical arc in the solar panel wiring and shut down. This can be a real wiring hazard, so do not keep clearing it.",
+  "severity": "fault",
+  "self_resets": "no",
+  "first_checks": [
+   "Stay away from the panels and DC wiring",
+   "Do not repeatedly clear or restart the fault",
+   "Note whether there was a lightning storm nearby",
+   "Call your installer to inspect the panel connectors"
+  ],
+  "manual_says": "Can be a poor PV connector/connection, or a false alarm due to powerful lightning storms.",
+  "likely_causes": [
+   "Manual: Poor PV connector or connection",
+   "Manual: False alarm from powerful lightning storms",
+   "Field: Loose, damaged or water-exposed panel connectors",
+   "Field: False triggers with some panel-level optimizers"
+  ],
+  "call_installer": true,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ },
+ {
+  "code": "F64",
+  "name": "Heatsink HighTemp Fault",
+  "manual_name": "Heatsink_HighTemp_Fault",
+  "plain_english": "The inverter's heat sink got too hot, so it shut down or reduced power. It is usually from poor airflow or a very hot location.",
+  "severity": "warning",
+  "self_resets": "yes",
+  "first_checks": [
+   "Make sure nothing is blocking the area around the inverter",
+   "Listen for the fans running",
+   "Shade the unit or improve ventilation if you can do so safely",
+   "Call your installer if the fans are not running or it repeats"
+  ],
+  "manual_says": "See if built-in fans are running; the ambient temperature may be too high. Ensure proper clearance.",
+  "likely_causes": [
+   "Manual: Fans not running or ambient temperature too high",
+   "Manual: Insufficient clearance around the unit",
+   "Field: Hot, unventilated location such as a garage or sun-exposed wall",
+   "Field: Dust or debris blocking airflow",
+   "Field: Failed cooling fan"
+  ],
+  "call_installer": false,
+  "sources": [
+   {
+    "title": "Savant Power Troubleshooting Guide: Sol-Ark",
+    "url": "https://support.savant.com/power/s/article/Savant-Power-Troubleshooting-Guides-Sol-Ark"
+   },
+   {
+    "title": "Florida Solar Design Group (Sol-Ark alarm codes reference)",
+    "url": "https://floridasolardesigngroup.com/?p=20351"
+   }
+  ],
+  "manual_source": "Sol-Ark 15K Installation Manual MA-00007 Rev 13, section 8.1, p.80-81"
+ }
+]
