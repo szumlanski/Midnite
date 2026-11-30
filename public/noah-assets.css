@@ -406,7 +406,8 @@ table { border-collapse: collapse; }
 
 /* Noah Monitoring app layout. Builds on the tokens and primitives in noah.css. */
 
-.nz-app { min-height: 100vh; }
+.nz-app { min-height: 100vh; color: var(--nz-text); background: var(--nz-bg); font-family: var(--nz-font); }
+.nz-app h1, .nz-app h2, .nz-app h3, .nz-app label { color: var(--nz-text); }
 .nz-skip { position: absolute; left: -9999px; top: 8px; z-index: 200; padding: 8px 14px; border-radius: 999px; background: var(--nz-primary); color: var(--nz-on-primary); }
 .nz-skip:focus { left: 8px; }
 .nz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

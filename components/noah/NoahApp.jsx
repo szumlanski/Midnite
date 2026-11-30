@@ -111,6 +111,14 @@ export function NoahApp() {
     );
   }
 
+  // When hosted inside another Next app (Midnite) its global body styles leak in. Take over the body
+  // while Noah is mounted so portaled sheets and dark mode keep Noah's colors, and restore on unmount.
+  useEffect(() => {
+    const b = document.body, prev = [b.style.background, b.style.color, b.style.fontFamily];
+    b.style.background = "var(--nz-bg)"; b.style.color = "var(--nz-text)"; b.style.fontFamily = "var(--nz-font)";
+    return () => { [b.style.background, b.style.color, b.style.fontFamily] = prev; };
+  }, []);
+
   return (
     <div className="nz-app">
       <a className="nz-skip" href="#main">Skip to content</a>
