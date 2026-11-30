@@ -25,6 +25,7 @@ export function AdminTools({ plant }) {
   const [err, setErr] = useState("");
   const [sweep, setSweep] = useState(null);
   const [sweeping, setSweeping] = useState("");
+  const [scan, setScan] = useState({ busy: false, text: "", error: false });
 
   // Bounded endpoint sweep (up to ~50 s). The full result is saved server side (noah_diagnostics, site_name "sweep:<group>").
   async function probe(group) {
@@ -35,6 +36,28 @@ export function AdminTools({ plant }) {
       setSweep({ group, hitCount: r.hitCount, probed: r.probed, top: r.top || [], saved: Boolean(r.id) });
     } catch (e) { toast(e.message || "Probe failed", { tone: "error" }); }
     finally { setSweeping(""); }
+  }
+
+  // Loops the paramscan cursor (each call is bounded to ~45 s server side) until every id from 1 to 1500 has been tried.
+  async function scanParams() {
+    if (!plant) return;
+    const TO = 1500;
+    const found = new Map();
+    let from = 1, stalls = 0;
+    setScan({ busy: true, text: `Scanning 1 to ${TO}...`, error: false });
+    try {
+      while (from) {
+        const r = await noahApi("paramscan", { plantId: plant.id, from, to: TO });
+        for (const p of r.params || []) found.set(p.id, p);
+        if (r.saveError) throw new Error(`Found ${found.size} but the catalog table refused the save: ${r.saveError}`);
+        if (r.done || !r.next) { from = 0; break; }
+        stalls = r.next <= from ? stalls + 1 : 0;
+        if (stalls >= 3) throw new Error(`Scan stopped at ${r.next} (no progress). ${found.size} parameters saved so far.`);
+        from = r.next;
+        setScan({ busy: true, text: `Scanning ${from} of ${TO}... ${found.size} found`, error: false });
+      }
+      setScan({ busy: false, text: found.size ? `Saved ${found.size} parameters. Tell Claude.` : "Sol-Ark answered no parameter ids. Check the saved paramscan diagnostics, then tell Claude.", error: !found.size });
+    } catch (e) { setScan({ busy: false, text: e.message || "Scan failed", error: true }); }
   }
 
   async function diag() {
@@ -99,6 +122,12 @@ export function AdminTools({ plant }) {
             </>
           ) : null}
         </div>
+      </section>
+      <section>
+        <h3 className="nz-section">Inverter parameters</h3>
+        <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>Finds which numeric parameter ids the per-inverter day endpoint answers and saves their names. Run this once; the Explorer and the Day chart use the result. Takes a few minutes.</p>
+        <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={scanParams} disabled={scan.busy || !plant}>{scan.busy ? "Scanning..." : "Scan inverter parameters (1 to 1500)"}</button>
+        <div aria-live="polite">{scan.text ? <p className={scan.error ? "nz-formerr" : "nz-small"} style={{ marginTop: 10 }} role={scan.error ? "alert" : undefined}>{scan.text}</p> : null}</div>
       </section>
       <section>
         <h3 className="nz-section">Raw API runner</h3>

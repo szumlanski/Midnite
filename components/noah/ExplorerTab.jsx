@@ -1,20 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { noahApi } from "@/lib/noah/api";
-import { dateFor, isNum, shiftDate } from "@/lib/noah/format";
-import { SERIES, inverterColor } from "./tokens";
+import { useApi, useLocalState } from "@/lib/noah/hooks";
+import { csvCell, dateFor, downloadText, isNum, shiftDate } from "@/lib/noah/format";
+import { roleOf } from "@/lib/noah/invday";
+import { INVERTER_SHADES, SERIES } from "./tokens";
 import { EmptyState, ErrorNote, Skel } from "./ui";
 import { Icon } from "./Icon";
 
 const TICK = { fill: "currentColor", fontSize: 12 };
 const AXIS = { stroke: "var(--nz-border)" };
-const NAMES = { pv: "Solar", load: "Consumption", grid: "Grid import", export: "Grid export", battery: "Battery", soc: "State of charge" };
-const BASE_COLOR = { pv: SERIES.SOLAR, load: SERIES.LOAD, grid: SERIES.GRID_IMPORT, export: SERIES.GRID_EXPORT, battery: SERIES.BATTERY, soc: SERIES.SOC };
 const MAX_DAYS = 7;
-const tkey = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t)); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : String(t); };
-// Unit from the field name when it clearly says one; otherwise the series' own unit (W for a day).
-const unitOf = (key, base) => (key === "soc" || /(^|[._])soc$|percent|pct/i.test(key) ? "%" : /volt|(^|[._])v$/i.test(key) ? "V" : /amp|current|(^|[._])a$/i.test(key) ? "A" : /temp/i.test(key) ? "\u00B0C" : /freq|hz/i.test(key) ? "Hz" : base);
-const humanize = (k) => String(k).replace(/[._-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
+const MAX_SEL = 24;
+const DASHES = [undefined, "6 3", "2 3"];
+const SNAP_GROUP = "Live snapshot";
+// Plant-style fields kept from the first Explorer, so nothing regresses (from the per-inverter Day endpoint, or the plant day series).
+const SNAP = [
+  { key: "snap.pv", label: "Solar", unit: "W", field: "pv", color: SERIES.SOLAR },
+  { key: "snap.load", label: "Consumption", unit: "W", field: "load", color: SERIES.LOAD },
+  { key: "snap.grid", label: "Grid (+import, -export)", unit: "W", field: "grid", color: SERIES.GRID_IMPORT },
+  { key: "snap.battery", label: "Battery (+discharge)", unit: "W", field: "battery", color: SERIES.BATTERY },
+  { key: "snap.soc", label: "State of charge", unit: "%", field: "soc", color: SERIES.SOC },
+];
+
+const hm = (t) => { const m = /(\d{1,2}):(\d{2})/.exec(String(t)); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : String(t); };
+const dayOf = (t) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(t)); return m ? m[1] : null; };
 
 function enumerate(from, to) {
   const out = [from];
@@ -27,46 +37,49 @@ const fmtAxis = (unit) => (v) => {
   if (unit === "%") return `${Math.round(v)}%`;
   return String(Math.round(v * 10) / 10);
 };
-const fmtVal = (v, unit) => {
+export const fmtVal = (v, unit) => {
   if (!isNum(v)) return "n/a";
   if (unit === "W") return Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(2)} kW` : `${Math.round(v)} W`;
   return `${Math.round(v * 100) / 100}${unit ? ` ${unit}` : ""}`;
 };
 
-// Turn the loaded days into one dataset plus a catalog of every numeric field that came back.
-export function buildExplorer(days) {
-  const multi = days.length > 1;
-  const data = [];
-  const catalog = new Map();
-  const add = (key, label, unit, group) => { if (!catalog.has(key)) catalog.set(key, { key, label, unit, group }); };
-  for (const d of days) {
+// Series lists -> one dataset keyed by "YYYY-MM-DD HH:mm". defs: [{key}]; paramSeries: server series [{key,points}]; snapDays: [{date, data}].
+export function buildExplorerData({ from, to, paramSeries = [], snapDays = [], snapStrings = true }) {
+  const multi = from !== to;
+  const rows = new Map();
+  const put = (k, key, v) => {
+    if (!isNum(v)) return;
+    const row = rows.get(k) || { k, x: multi ? `${k.slice(5, 10).replace("-", "/")} ${k.slice(11)}` : k.slice(11) };
+    row[key] = v;
+    rows.set(k, row);
+  };
+  for (const s of paramSeries) for (const p of s.points || []) put(`${dayOf(p.t) || from} ${hm(p.t)}`, s.key, p.v);
+  const strings = new Map();
+  for (const d of snapDays) {
     const r = d.data;
     if (!r) continue;
-    const unit = r.unit || "W";
-    const rows = new Map();
-    const put = (key, label, u, group, series, pick) => {
-      for (const s of series || []) {
-        const v = pick(s);
-        if (!isNum(v)) continue;
-        const k = tkey(s.t ?? s.time ?? s.label);
-        const row = rows.get(k) || { x: multi ? `${d.date.slice(5).replace("-", "/")} ${k}` : k, _k: k };
-        row[key] = v;
-        rows.set(k, row);
-      }
-      if ((series || []).some((s) => isNum(pick(s)))) add(key, label, u, group);
-    };
-    const keys = new Set();
-    for (const s of r.series || []) for (const [k, v] of Object.entries(s)) if (k !== "t" && isNum(v)) keys.add(k);
-    for (const k of keys) put(k, NAMES[k] || humanize(k), unitOf(k, unit), "Power and energy", r.series, (s) => s[k]);
-    for (const [sec, b] of Object.entries(r.breakdown || {})) {
-      const bk = new Set();
-      for (const s of (b && b.series) || []) for (const [k, v] of Object.entries(s)) if (k !== "t" && isNum(v)) bk.add(k);
-      for (const k of bk) if (!keys.has(k)) put(`${sec}.${k}`, `${humanize(sec)} ${(NAMES[k] || humanize(k)).toLowerCase()}`, unitOf(k, unit), "By section", b.series, (s) => s[k]);
+    for (const row of r.series || []) {
+      const k = `${d.date} ${hm(row.t)}`;
+      put(k, "snap.pv", row.pv ?? row.pvDc);
+      put(k, "snap.load", row.load);
+      put(k, "snap.grid", isNum(row.grid) || isNum(row.export) ? (row.grid || 0) - (row.export || 0) : null);
+      put(k, "snap.battery", row.battery);
+      put(k, "snap.soc", row.soc);
     }
-    (r.strings || []).forEach((s, i) => put(`str.${s.label || i}`, s.label || `PV${i + 1}`, s.unit || unit, "PV strings", (s.series || []).map((x) => ({ t: x.t, v: x.value })), (x) => x.v));
-    data.push(...[...rows.values()].sort((a, b) => a._k.localeCompare(b._k)));
+    if (snapStrings) (r.strings || []).forEach((s, i) => {
+      const key = `snap.str.${s.label || `PV${i + 1}`}`;
+      strings.set(key, { key, label: s.label || `PV${i + 1}`, unit: s.unit || "W", group: SNAP_GROUP });
+      for (const p of s.series || []) put(`${d.date} ${hm(p.t)}`, key, p.value);
+    });
   }
-  return { data, catalog: [...catalog.values()] };
+  return { data: [...rows.values()].sort((a, b) => a.k.localeCompare(b.k)), strings: [...strings.values()] };
+}
+
+export function rangeStats(data, keys) {
+  return keys.map((key) => {
+    const v = data.map((r) => r[key]).filter(isNum);
+    return v.length ? { key, n: v.length, min: Math.min(...v), max: Math.max(...v), avg: v.reduce((a, b) => a + b, 0) / v.length, last: v[v.length - 1] } : { key, n: 0, min: null, max: null, avg: null, last: null };
+  });
 }
 
 function ChartTip({ active, payload, label, series }) {
@@ -86,7 +99,7 @@ function ChartTip({ active, payload, label, series }) {
 function UnitChart({ units, series, data }) {
   const [left, right] = units;
   return (
-    <section className="nz-card" aria-label={`Explorer chart in ${units.join(" and ")}`}>
+    <section className="nz-card" aria-label={`Explorer chart in ${units.map((u) => u || "no unit").join(" and ")}`}>
       <div className="nz-legend" role="list">
         {series.map((s) => <span key={s.key} role="listitem" className="nz-legend__item" style={{ cursor: "default" }}><span className="nz-legend__sw" style={{ background: s.color }} />{s.label} <span className="nz-muted">{s.unit}</span></span>)}
       </div>
@@ -96,10 +109,10 @@ function UnitChart({ units, series, data }) {
             <CartesianGrid stroke="var(--nz-border)" strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="x" tick={TICK} {...AXIS} minTickGap={40} interval="preserveStartEnd" />
             <YAxis yAxisId="l" tick={TICK} {...AXIS} tickFormatter={fmtAxis(left)} width={44} />
-            {right ? <YAxis yAxisId="r" orientation="right" tick={TICK} {...AXIS} tickFormatter={fmtAxis(right)} width={44} /> : null}
+            {right !== undefined ? <YAxis yAxisId="r" orientation="right" tick={TICK} {...AXIS} tickFormatter={fmtAxis(right)} width={44} /> : null}
             <Tooltip content={<ChartTip series={series} />} />
             {series.map((s) => (
-              <Line key={s.key} yAxisId={s.unit === right ? "r" : "l"} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={1.6} dot={false} connectNulls isAnimationActive={false} />
+              <Line key={s.key} yAxisId={right !== undefined && s.unit === right ? "r" : "l"} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeDasharray={s.dash} strokeWidth={1.6} dot={false} connectNulls isAnimationActive={false} />
             ))}
           </ComposedChart>
         </ResponsiveContainer>
@@ -108,53 +121,97 @@ function UnitChart({ units, series, data }) {
   );
 }
 
-export function ExplorerTab({ labels, sn, plantId }) {
+function csvOf(data, defs) {
+  const head = ["time", ...defs.map((d) => (d.unit ? `${d.label} (${d.unit})` : d.label))].map(csvCell).join(",");
+  const body = data.map((r) => [r.k, ...defs.map((d) => (isNum(r[d.key]) ? r[d.key] : ""))].map(csvCell).join(","));
+  return [head, ...body].join("\n");
+}
+
+export function ExplorerTab({ labels, sn, plantId, isAdmin = false, model = "" }) {
   const today = dateFor("day");
   const [range, setRange] = useState({ from: today, to: today });
-  const [picked, setPicked] = useState(null); // null = defaults
-  const [state, setState] = useState({ loading: true, days: [], error: null });
+  const [picked, setPicked] = useLocalState(`noah_explorer_sel:${plantId}`, null); // null = defaults
+  const [search, setSearch] = useState("");
   const [tick, setTick] = useState(0);
   const days = useMemo(() => enumerate(range.from, range.to), [range]);
   const daysKey = days.join(",");
 
+  const cat = useApi("paramcatalog", { model });
+  const params = useMemo(() => (cat.data && Array.isArray(cat.data.params) ? cat.data.params : []), [cat.data]);
+  const catalogReady = !cat.loading;
+  const catalogEmpty = catalogReady && params.length === 0;
+
+  // Fields: catalog parameters (key p.<id>) plus the Live snapshot group.
+  const [snapState, setSnapState] = useState({ loading: false, days: [], plantLevel: false, error: null });
+  const defsBase = useMemo(() => [
+    ...params.map((p) => ({ key: `p.${p.id}`, id: p.id, label: p.label, unit: p.unit || "", group: p.category, sample: p.sample })),
+    ...SNAP.map((s) => ({ key: s.key, label: s.label, unit: s.unit, group: SNAP_GROUP, color: s.color })),
+  ], [params]);
+  const defaults = useMemo(() => {
+    const pv = params.find((p) => (roleOf(p.label, p.unit) || {}).role === "pv");
+    const load = params.find((p) => (roleOf(p.label, p.unit) || {}).role === "load");
+    const pick = [pv, load].filter(Boolean).map((p) => `p.${p.id}`);
+    return pick.length ? pick : params.length ? params.slice(0, 2).map((p) => `p.${p.id}`) : ["snap.pv", "snap.load"];
+  }, [params]);
+  const known = useMemo(() => new Set([...defsBase.map((d) => d.key), ...snapState.days.flatMap((d) => ((d.data && d.data.strings) || []).map((s, i) => `snap.str.${s.label || `PV${i + 1}`}`))]), [defsBase, snapState.days]);
+  const sel = useMemo(() => {
+    const base = Array.isArray(picked) ? picked.filter((k) => known.has(k) || k.startsWith("snap.str.")) : defaults;
+    return catalogReady ? base : [];
+  }, [picked, known, defaults, catalogReady]);
+  const wantSnap = sel.some((k) => k.startsWith("snap."));
+  const ids = useMemo(() => sel.filter((k) => k.startsWith("p.")).map((k) => Number(k.slice(2))).filter(Number.isFinite), [sel]);
+  const idsKey = ids.join(",");
+
+  const [pState, setPState] = useState({ loading: false, series: [], error: null, mode: null });
   useEffect(() => {
-    if (!sn) return undefined;
+    if (!sn || !ids.length) { setPState({ loading: false, series: [], error: null, mode: null }); return undefined; }
     let dead = false;
-    setState((s) => ({ ...s, loading: true }));
-    const finish = (out, plantLevel) => {
-      const failed = out.filter((d) => d.error);
-      setState({ loading: false, days: out, plantLevel, error: failed.length === out.length ? failed[0].error : null, partial: failed.length && failed.length < out.length ? failed.length : 0 });
-    };
+    setPState((s) => ({ ...s, loading: true }));
+    const id = setTimeout(() => {
+      noahApi("inverterparams", { sn, date: range.from, edate: range.to, ids, model })
+        .then((r) => { if (!dead) setPState({ loading: false, series: r.series || [], error: null, mode: r.mode, errs: r.errors || [] }); })
+        .catch((e) => { if (!dead) setPState({ loading: false, series: [], error: e, mode: null }); });
+    }, 350);
+    return () => { dead = true; clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sn, idsKey, range.from, range.to, tick]);
+
+  // Live snapshot: per-day inverterenergy, whole-plant day series when Sol-Ark has nothing per inverter.
+  const snapKey = wantSnap ? `${sn}|${daysKey}|${tick}` : "";
+  useEffect(() => {
+    if (!snapKey || !sn) return undefined;
+    let dead = false;
+    setSnapState((s) => ({ ...s, loading: true }));
     const settle = (action, body) => Promise.allSettled(days.map((date) => noahApi(action, { ...body, date }))).then((res) => res.map((r, i) => ({ date: days[i], data: r.status === "fulfilled" ? r.value : null, error: r.status === "rejected" ? r.reason : null })));
     const hasSeries = (out) => out.some((d) => d.data && (d.data.series || []).some((r) => Object.entries(r).some(([k, v]) => k !== "t" && isNum(v))));
-    settle("inverterenergy", { sn, kind: "day" }).then(async (out) => {
+    const finish = (out, plantLevel) => { if (dead) return; const failed = out.filter((d) => d.error); setSnapState({ loading: false, days: out, plantLevel, error: failed.length === out.length && failed.length ? failed[0].error : null }); };
+    settle("inverterenergy", { sn, kind: "day", plantId }).then(async (out) => {
       if (dead) return;
-      // Sol-Ark answers no per-inverter history yet (sweep 2026-11-30): show the plant day series instead of a blank screen.
-      if (!hasSeries(out) && plantId) {
-        const plant = await settle("energy", { plantId, kind: "day" });
-        if (dead) return;
-        if (hasSeries(plant)) return finish(plant, true);
-      }
+      if (!hasSeries(out) && plantId) { const plant = await settle("energy", { plantId, kind: "day" }); if (dead) return; if (hasSeries(plant)) return finish(plant, true); }
       finish(out, false);
     });
     return () => { dead = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sn, daysKey, tick]);
+  }, [snapKey]);
 
-  const { data, catalog } = useMemo(() => buildExplorer(state.days), [state.days]);
-  const keys = catalog.map((c) => c.key);
-  const defaults = ["pv", "load"].filter((k) => keys.includes(k));
-  const active = (picked ? picked.filter((k) => keys.includes(k)) : defaults.length ? defaults : keys.slice(0, 2));
-  const toggle = (k) => setPicked(active.includes(k) ? active.filter((x) => x !== k) : [...active, k]);
-
-  const sel = active.map((k) => catalog.find((c) => c.key === k)).map((c, i) => ({ ...c, color: BASE_COLOR[c.key] || inverterColor(keys.indexOf(c.key)) }));
-  const units = [...new Set(sel.map((s) => s.unit))];
+  const { data, strings } = useMemo(() => buildExplorerData({ from: range.from, to: range.to, paramSeries: wantSnap || ids.length ? pState.series : [], snapDays: wantSnap ? snapState.days : [] }), [range, pState.series, snapState.days, wantSnap, ids.length]);
+  const defs = useMemo(() => [...defsBase, ...strings], [defsBase, strings]);
+  // Series the server returned that the catalog did not name (label-keyed) are kept as extra fields in the group they were asked in.
+  const extraDefs = useMemo(() => pState.series.filter((s) => s.key.startsWith("x.")).map((s) => ({ key: s.key, label: s.label, unit: s.unit || "", group: "Other" })), [pState.series]);
+  const allDefs = useMemo(() => [...defs, ...extraDefs], [defs, extraDefs]);
+  const selected = [...sel.map((k) => allDefs.find((d) => d.key === k)).filter(Boolean), ...extraDefs.filter((d) => !sel.includes(d.key))].map((d, i) => ({ ...d, color: d.color || INVERTER_SHADES[i % INVERTER_SHADES.length], dash: d.color ? undefined : DASHES[Math.floor(i / INVERTER_SHADES.length) % DASHES.length] }));
+  const withData = selected.filter((s) => data.some((r) => isNum(r[s.key])));
+  const units = [...new Set(withData.map((s) => s.unit))];
   const charts = [];
-  for (let i = 0; i < units.length; i += 2) {
-    const u = units.slice(i, i + 2);
-    charts.push({ units: u, series: sel.filter((s) => u.includes(s.unit)) });
-  }
-  const groups = [...new Set(catalog.map((c) => c.group))];
+  for (let i = 0; i < units.length; i += 2) { const u = units.slice(i, i + 2); charts.push({ units: u, series: withData.filter((s) => u.includes(s.unit)) }); }
+  const stats = useMemo(() => rangeStats(data, withData.map((s) => s.key)), [data, withData]);
+
+  const setSel = (keys) => setPicked([...new Set(keys)].slice(0, MAX_SEL));
+  const toggle = (k) => setSel(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]);
+  const q = search.trim().toLowerCase();
+  const matches = (d) => !q || d.label.toLowerCase().includes(q) || String(d.id ?? "").includes(q) || d.group.toLowerCase().includes(q) || String(d.unit).toLowerCase() === q;
+  const groupNames = [...new Set(allDefs.map((d) => d.group))];
+  const shownGroups = groupNames.map((g) => ({ g, items: allDefs.filter((d) => d.group === g && matches(d)) })).filter((x) => x.items.length);
 
   const clamp = (r) => {
     let { from, to } = r;
@@ -168,6 +225,8 @@ export function ExplorerTab({ labels, sn, plantId }) {
   const setTo = (v) => v && setRange((r) => clamp({ from: r.from > v ? v : r.from, to: v }));
   const page = (dir) => setRange((r) => { const n = days.length; const to = shiftDate("day", r.to, dir * n); return to > today ? r : { from: shiftDate("day", r.from, dir * n), to }; });
   const atEnd = range.to >= today;
+  const busy = pState.loading || snapState.loading;
+  const exportCsv = () => downloadText(`noah-explorer-${sn}-${range.from}${range.to !== range.from ? `-${range.to}` : ""}.csv`, csvOf(data, withData), "text/csv");
 
   return (
     <div className="nz-stack">
@@ -184,35 +243,74 @@ export function ExplorerTab({ labels, sn, plantId }) {
         <span className="nz-small nz-muted">{days.length} day{days.length > 1 ? "s" : ""}, up to {MAX_DAYS}. {labels[sn] || ""}</span>
       </div>
 
-      {state.loading && !state.days.length ? <section className="nz-card"><Skel h={260} /></section>
-        : state.error ? <ErrorNote error={state.error} onRetry={() => setTick((t) => t + 1)} />
-        : !catalog.length ? <section className="nz-card"><EmptyState icon="chart" title="No data from Sol-Ark for this">Sol-Ark returned no readings for this inverter in the chosen days. Try another range or inverter.</EmptyState></section>
+      {catalogEmpty ? (
+        <p className="nz-note nz-note--info" role="status"><Icon name="alert" size={18} /><span>{isAdmin ? "Parameter list is empty. Run Scan inverter parameters in Admin (Settings, Admin tools). Until then only the Live snapshot fields are available." : "Parameter list not loaded yet. Only the Live snapshot fields are available for now."}</span></p>
+      ) : null}
+      {cat.error && !params.length ? <ErrorNote error={cat.error} onRetry={cat.refresh} /> : null}
+
+      <section className="nz-card" aria-label="Fields to chart">
+        <div className="nz-card__head">
+          <h3 className="nz-card__title">Fields</h3>
+          <span className="nz-small nz-muted">{sel.length} of {MAX_SEL} selected</span>
+        </div>
+        <label className="nz-sr" htmlFor="x-search">Search fields</label>
+        <input id="x-search" type="search" className="nz-input" placeholder="Search by name, id or unit" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" spellCheck={false} />
+        {cat.loading ? <div style={{ marginTop: 12 }}><Skel h={72} /></div> : null}
+        {!cat.loading && !shownGroups.length ? <p className="nz-small nz-muted" style={{ marginTop: 12 }}>No field matches "{search}".</p> : null}
+        {shownGroups.map(({ g, items }) => (
+          <div key={g} className="nz-fieldgroup" style={{ marginTop: 14 }}>
+            <div className="nz-toolbar" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+              <p className="nz-caption nz-muted nz-eyebrow" style={{ margin: 0 }}>{g} <span className="nz-num">({items.length})</span></p>
+              <div className="nz-row">
+                <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel([...sel, ...items.map((d) => d.key)])} aria-label={`Select all ${g}`}>Select all</button>
+                <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setSel(sel.filter((k) => !items.some((d) => d.key === k)))} aria-label={`Clear ${g}`}>Clear</button>
+              </div>
+            </div>
+            <div className="nz-chips">
+              {items.map((c) => (
+                <button key={c.key} type="button" className="nz-chip" aria-pressed={sel.includes(c.key)} onClick={() => toggle(c.key)} title={c.id != null ? `Parameter ${c.id}` : undefined}>{c.label}{c.unit ? <span className="nz-chip__unit">{c.unit}</span> : null}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="nz-row" style={{ marginTop: 14 }}>
+          <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked([])} disabled={!sel.length}>Clear all</button>
+          <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked(null)}>Reset to defaults</button>
+        </div>
+      </section>
+
+      {snapState.plantLevel && wantSnap ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Live snapshot fields are the whole-plant day series here: Sol-Ark returned no per-inverter readings for {labels[sn] || "this inverter"}.</span></p> : null}
+      {pState.error ? <ErrorNote error={pState.error} onRetry={() => setTick((t) => t + 1)} /> : null}
+      {snapState.error && wantSnap ? <ErrorNote error={snapState.error} onRetry={() => setTick((t) => t + 1)} /> : null}
+
+      {busy && !data.length ? <section className="nz-card"><Skel h={260} /></section>
+        : !sel.length ? <section className="nz-card"><EmptyState icon="chart" title="Pick a field">Choose one or more fields above to chart them.</EmptyState></section>
+        : !charts.length && !busy && !pState.error ? <section className="nz-card"><EmptyState icon="chart" title="No data from Sol-Ark for this">Sol-Ark returned no readings for the selected fields on the chosen days. Try another range, inverter or field.</EmptyState></section>
         : (
           <>
-            {state.plantLevel ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Plant level: per-inverter history is not available from Sol-Ark, so these are the whole-plant day series, not {labels[sn] || "the selected inverter"}.</span></p> : null}
-            {state.partial ? <p className="nz-note nz-note--warn"><Icon name="alert" size={18} /><span>{state.partial} day{state.partial > 1 ? "s" : ""} could not be loaded and {state.partial > 1 ? "are" : "is"} missing from the chart.</span></p> : null}
-            <section className="nz-card" aria-label="Fields to chart">
-              <div className="nz-card__head">
-                <h3 className="nz-card__title">Fields</h3>
-                <div className="nz-row">
-                  <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked(keys)}>Select all</button>
-                  <button type="button" className="nz-btn nz-btn--ghost" onClick={() => setPicked([])}>Clear</button>
+            {units.length > 2 ? <p className="nz-caption nz-muted">A chart holds two units, so {charts.length} charts are shown.</p> : null}
+            {charts.map((c) => <UnitChart key={c.units.join("|")} units={c.units} series={c.series} data={data} />)}
+            {withData.length ? (
+              <section className="nz-card" aria-label="Value ranges">
+                <div className="nz-card__head">
+                  <h3 className="nz-card__title">Value ranges</h3>
+                  <button type="button" className="nz-btn nz-btn--secondary" onClick={exportCsv}><Icon name="download" size={16} />Download CSV</button>
                 </div>
-              </div>
-              {groups.map((g) => (
-                <div key={g} className="nz-fieldgroup">
-                  <p className="nz-caption nz-muted nz-eyebrow">{g}</p>
-                  <div className="nz-chips">
-                    {catalog.filter((c) => c.group === g).map((c) => (
-                      <button key={c.key} type="button" className="nz-chip" aria-pressed={active.includes(c.key)} onClick={() => toggle(c.key)}>{c.label}<span className="nz-chip__unit">{c.unit}</span></button>
-                    ))}
-                  </div>
+                <div className="nz-table-wrap">
+                  <table className="nz-table">
+                    <thead><tr><th scope="col">Field</th><th scope="col" className="is-num">Min</th><th scope="col" className="is-num">Average</th><th scope="col" className="is-num">Max</th><th scope="col" className="is-num">Last</th></tr></thead>
+                    <tbody>
+                      {withData.map((s, i) => (
+                        <tr key={s.key}>
+                          <td><span className="nz-legend__sw" style={{ background: s.color, display: "inline-block", marginRight: 8 }} />{s.label}</td>
+                          <td className="is-num">{fmtVal(stats[i].min, s.unit)}</td><td className="is-num">{fmtVal(stats[i].avg, s.unit)}</td><td className="is-num">{fmtVal(stats[i].max, s.unit)}</td><td className="is-num">{fmtVal(stats[i].last, s.unit)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              ))}
-              {units.length > 2 ? <p className="nz-caption nz-muted">A chart holds two units, so {charts.length} charts are shown.</p> : null}
-            </section>
-            {!charts.length ? <section className="nz-card"><EmptyState icon="chart" title="Pick a field">Choose one or more fields above to chart them.</EmptyState></section>
-              : charts.map((c) => <UnitChart key={c.units.join("|")} units={c.units} series={c.series} data={data} />)}
+              </section>
+            ) : null}
           </>
         )}
     </div>

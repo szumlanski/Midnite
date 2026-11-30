@@ -6,11 +6,15 @@ import { fetchEvents, buildEvents } from "@/lib/noah/events";
 import { siteDay } from "@/lib/noah/sitetime";
 import { resolveSite } from "@/lib/noah/siteclock";
 import { runSweep } from "@/lib/noah/sweep";
-import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, normalizeInverterEnergy, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
+import { buildCatalog } from "@/lib/noah/invday";
+import { loadCatalogRows, inverterEnergyFromDay, inverterParams, runParamScan, daysBetween, ymdAdd } from "@/lib/noah/invserver";
+import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
 
 export const config = { maxDuration: 60 };
 
 const ymd = (d = new Date()) => d.toISOString().slice(0, 10);
+// Keep a raw answer small enough for the diagnostics row (never holds tokens: it is the API body only).
+const clipJson = (o, max = 12000) => { if (o == null) return null; const t = JSON.stringify(o); return t.length <= max ? o : { truncated: t.slice(0, max - 1000) }; };
 const settle = async (fn) => { try { return await fn(); } catch { return null; } };
 
 export default async function handler(req, res) {
@@ -140,17 +144,63 @@ export default async function handler(req, res) {
       const secs = await withClient(acct, (c) => c.inverterSections(sn));
       return res.json(buildInverterData(sn, secs));
     }
-    // inverterenergy {sn | sns[], kind: day|month|year|total, date} -> {sn, kind, unit, series:[{t,pv,load,grid,export,battery,soc}],
-    //   totals, labels, breakdown:{pv|grid|load|battery|output: normalizeEnergy}, strings:[{label,unit,series,total}], sources}
+    // inverterenergy {sn | sns[], kind: day|month|year|total, date, plantId?} -> {sn, kind, unit, series:[{t,pv,pvDc,load,grid,battery,soc}],
+    //   totals, labels, strings:[{label,unit,series:[{t,value}],total}], source:"inverterday", used:{pv,load,grid,battery,soc,strings}, params, sources}
     //   With sns: {results:[that shape per sn], sum:{kind,unit,series,totals,sns}}.
+    //   day: GET /inverter/{sn}/day with the catalog-driven ids (see lib/noah/invday.js). month: the same endpoint over the month, summed to kWh per day.
+    //   year/total: not derived (a year of 5-minute data is not cheap): empty series, the UI falls back to the plant series with a note.
+    //   Series are empty when Sol-Ark answers nothing; sources.inverterday.errors says why.
     if (action === "inverterenergy") {
       const kind = ["day", "month", "year", "total"].includes(body.kind) ? body.kind : "day";
       const date = String(body.date || ymd());
       const sns = Array.isArray(body.sns) && body.sns.length ? body.sns.map(String) : body.sn ? [String(body.sn)] : [];
       if (!sns.length) return res.status(400).json({ error: "sn required" });
-      const results = await withClient(acct, (c) => Promise.all(sns.map(async (sn) => normalizeInverterEnergy(sn, kind, await c.inverterEnergySections(sn, kind, date, body.plantId ? String(body.plantId) : undefined)))));
+      const catalogRows = await loadCatalogRows(sb);
+      const results = await withClient(acct, async (c) => {
+        const models = body.plantId ? await settle(async () => Object.fromEntries(normalizeInverters(await c.plantInverters(String(body.plantId))).map((i) => [i.sn, i.model || ""]))) : null;
+        return Promise.all(sns.map((sn) => inverterEnergyFromDay(c, sn, kind, date, catalogRows, (models && models[sn]) || "")));
+      });
       if (!Array.isArray(body.sns)) return res.json(results[0]);
       return res.json({ results, sum: sumEnergy(results) });
+    }
+    // paramcatalog {model?} -> {params:[{id,label,unit,sample,category,model}], groups:[{category,items}], count}  (any signed-in user with an account)
+    if (action === "paramcatalog") {
+      return res.json(buildCatalog(await loadCatalogRows(sb), String(body.model || "")));
+    }
+    // inverterparams {sn, date, edate?, ids:[catalog ids]} -> {sn, from, to, mode:"range"|"perday", series:[{key,id,label,unit,points:[{t,v}]}], errors}
+    //   t is "HH:mm" for one day, "YYYY-MM-DD HH:mm" for several (max 7 days, 40 ids).
+    if (action === "inverterparams") {
+      const sn = String(body.sn || "");
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 40);
+      if (!sn || !ids.length) return res.status(400).json({ error: "sn and ids required" });
+      const from = String(body.date || ymd());
+      let to = String(body.edate || from);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) return res.status(400).json({ error: "Bad date range" });
+      if (daysBetween(from, to).length > 7) to = ymdAdd(from, 6);
+      const catalogRows = await loadCatalogRows(sb);
+      const out = await withClient(acct, (c) => inverterParams(c, sn, { from, to, ids, catalogRows, model: String(body.model || "") }));
+      return res.json(out);
+    }
+    // paramscan {plantId | sn, from, to, date?} (admin) -> {done, next, from, to, params:[{id,label,unit,category,sample}], errors:[{msg,count}], saved, saveError, requests, id}
+    //   Finds which numeric parameter ids the inverter day endpoint answers (batches of 20, 4 at a time, 45 s) and upserts them into
+    //   noah_param_catalog. Loop with from = next until done. Saved to noah_diagnostics as "paramscan" with the first raw answer and every distinct error.
+    if (action === "paramscan") {
+      if (!isAdmin) return res.status(403).json({ error: "Admin only" });
+      const from = Math.max(1, Math.min(5000, parseInt(body.from, 10) || 1));
+      const to = Math.max(from, Math.min(5000, parseInt(body.to, 10) || 1500));
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : ymdAdd(ymd(), -1);
+      const out = await withClient(acct, async (c) => {
+        let sn = body.sn ? String(body.sn) : "", model = "";
+        const invs = body.plantId ? await settle(async () => normalizeInverters(await c.plantInverters(String(body.plantId)))) : null;
+        if (invs) { const hit = invs.find((i) => i.sn === sn) || (!sn ? invs[0] : null); if (hit) { sn = hit.sn; model = hit.model || ""; } }
+        if (!sn) throw Object.assign(new Error("sn or plantId required"), { code: 400 });
+        const r = await runParamScan(c, sb, { sn, model, from, to, date });
+        return { ...r, sn, model, date };
+      });
+      const payload = { from, to, date, sn: out.sn, model: out.model, next: out.next, done: out.done, requests: out.requests, shape: out.shape, saved: out.saved, saveError: out.saveError,
+        errors: out.errors.slice(0, 40), found: out.params, firstRaw: clipJson(out.firstRaw) };
+      const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: "paramscan", payload }).select("id").single();
+      return res.json({ id: data?.id, done: out.done, next: out.next, from, to, sn: out.sn, model: out.model, date, params: out.params, errors: out.errors.slice(0, 10), saved: out.saved, saveError: out.saveError, requests: out.requests, shape: out.shape });
     }
     if (action === "flow") {
       const f = await withClient(acct, (c) => c.flow(String(body.plantId)));

@@ -4,6 +4,7 @@ import { dateFor, isCurrentOrFuture, labelFor, shiftDate } from "@/lib/noah/form
 import { Icon } from "./Icon";
 import { EmptyState, ErrorNote, Skel } from "./ui";
 import { EnergyChart } from "./EnergyChart";
+import { inverterColor } from "./tokens";
 import { SummaryTiles, totalsFromDay } from "./SummaryTiles";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -21,27 +22,38 @@ export function Pager({ kind, date, onChange }) {
   );
 }
 
-// sns = the selected inverters when it is a strict subset (null = whole plant). One inverter also returns PV strings.
-export function EnergyPanel({ plantId, kind, sns = null }) {
+const tkey = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t)); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : String(t); };
+const hasEnergy = (rows) => rows.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
+
+// sns = the selected inverters when it is a strict subset (null = whole plant). allSns/labels = every inverter of the plant.
+// Day always asks per inverter (all of them when nothing is narrowed) so the chart can stack one shade per inverter; the plant
+// series then only adds the micro inverter (AC-coupled solar). When Sol-Ark answers nothing per inverter, the whole plant is
+// shown with a note. Month goes per inverter only for a subset; Year is always the plant.
+export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {} }) {
   const [dates, setDates] = useState({});
   const date = dates[kind] || dateFor(kind);
-  const perInv = Boolean(sns && sns.length);
-  const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns, kind, date } : { plantId, kind, date }, { enabled: Boolean(plantId) });
-  // Sol-Ark answers no per-inverter energy history yet (sweep 2026-11-30: HTTP 400 / No Permissions on every path), so when the
-  // selected-inverter call comes back empty the whole-plant series is shown instead, with a note saying so.
+  const reqSns = sns && sns.length ? sns : kind === "day" && allSns.length ? allSns : null;
+  const perInv = Boolean(reqSns);
+  const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns: reqSns, kind, date, plantId } : { plantId, kind, date }, { enabled: Boolean(plantId) });
   const perInvSeries = perInv && api.data && api.data.sum && Array.isArray(api.data.sum.series) ? api.data.sum.series : [];
-  const perInvEmpty = perInv && !api.loading && !api.error && !perInvSeries.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
-  const plantApi = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) && perInvEmpty });
+  const perInvEmpty = perInv && !api.loading && !api.error && !hasEnergy(perInvSeries);
+  const plantApi = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) && (perInvEmpty || (perInv && kind === "day" && !sns)) });
   const fallback = perInvEmpty;
   const { error, loading, refresh } = fallback ? { ...plantApi, loading: plantApi.loading || (!plantApi.data && !plantApi.error) } : api;
-  // inverterenergy with sns[] answers {results, sum}; the sum is shaped like a plant energy result.
-  const data = fallback ? plantApi.data : perInv
-    ? (api.data && api.data.sum ? { ...api.data.sum, strings: sns.length === 1 && api.data.results && api.data.results[0] ? api.data.results[0].strings : null } : null)
-    : api.data;
+  const results = perInv && api.data && Array.isArray(api.data.results) ? api.data.results : [];
+  let data = fallback ? plantApi.data : perInv ? (api.data && api.data.sum ? { ...api.data.sum, strings: reqSns.length === 1 && results[0] ? results[0].strings : null } : null) : api.data;
+  // Micro inverter (AC-coupled solar) is not an inverter of the list: add it from the plant day series.
+  if (!fallback && perInv && kind === "day" && !sns && data && plantApi.data && Array.isArray(plantApi.data.series)) {
+    const micro = new Map(plantApi.data.series.filter((r) => r.micro > 0).map((r) => [tkey(r.t), r.micro]));
+    if (micro.size) data = { ...data, series: data.series.map((r) => (micro.has(tkey(r.t)) ? { ...r, micro: micro.get(tkey(r.t)), pv: (r.pv || 0) + micro.get(tkey(r.t)) } : r)) };
+  }
+  const perInvList = !fallback && kind === "day" && results.length > 1
+    ? results.map((r) => ({ sn: r.sn, name: labels[r.sn] || String(r.sn).slice(-4), color: inverterColor(Math.max(0, allSns.indexOf(r.sn))), series: r.series || [] }))
+    : null;
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
   if (kind === "year") series = series.map((r) => (/^\d{1,2}$/.test(String(r.t)) ? { ...r, t: MONTHS[Number(r.t) - 1] || r.t } : r));
-  const hasData = series.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
+  const hasData = hasEnergy(series);
   const totals = kind === "day" ? totalsFromDay(series, data && data.unit) : data && data.totals;
 
   return (
@@ -54,10 +66,10 @@ export function EnergyPanel({ plantId, kind, sns = null }) {
         <section className="nz-card"><EmptyState icon="chart" title={`No data from Sol-Ark for this ${kind}`}>Sol-Ark returned no energy readings for {labelFor(kind, date)}{perInv && !fallback ? " for the selected inverters" : ""}. Try another {kind}.</EmptyState></section>
       ) : !error ? (
         <>
-          {fallback ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Sol-Ark does not provide energy history for a single inverter on this plant, so this {kind} shows the whole plant.</span></p> : null}
+          {fallback ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Sol-Ark returned no {kind} history for the selected inverters, so this shows the whole plant.</span></p> : null}
           <SummaryTiles totals={totals} estimated={kind === "day"} />
           <section className="nz-card" aria-label={`${TITLES[kind]} chart`}>
-            <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} />
+            <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} perInv={perInvList} />
           </section>
         </>
       ) : null}

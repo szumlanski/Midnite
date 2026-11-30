@@ -19,7 +19,7 @@ const WITH_SELECTOR = ["live", "day", "month", "year", "faults", "compare"];
 const TITLES = { live: "Live", day: "Day", month: "Month", year: "Year", inverters: "Inverters", faults: "Faults", compare: "Compare settings", explorer: "Explorer" };
 
 // One plant. Tab selection lives in NoahApp (header + bottom bar); this renders the panel.
-export function SiteView({ plant, tab, onTab, onFaultCount }) {
+export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false }) {
   const pid = plant.id;
   const listApi = useApi("plant", { plantId: pid }, { pollMs: 60000 });
   const faultsApi = useApi("faults", { plantId: pid, tzOffsetMin: browserOffsetMin() }, { pollMs: 120000 });
@@ -65,10 +65,10 @@ export function SiteView({ plant, tab, onTab, onFaultCount }) {
             {!listApi.error ? <InverterList inverters={listApi.data && listApi.data.inverters} loading={listApi.loading} /> : null}
           </>
         ) : null}
-        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} plantId={pid} kind={tab} sns={subset} /> : null}
+        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} plantId={pid} kind={tab} sns={subset} allSns={allSns} labels={labels} /> : null}
         {tab === "faults" ? <FaultsTab plantId={pid} base={faultsApi} labels={labels} sns={subset} /> : null}
         {tab === "compare" ? <CompareTab plantId={pid} labels={labels} sns={subset} /> : null}
-        {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} plantId={pid} /> : null}
+        {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} plantId={pid} isAdmin={isAdmin} model={(invs.find((i) => i.sn === exSn) || {}).model || ""} /> : null}
       </div>
     </div>
   );

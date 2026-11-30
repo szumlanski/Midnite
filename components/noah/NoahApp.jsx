@@ -107,7 +107,7 @@ export function NoahApp() {
           faultCount={faultCount} menuItems={menuItems}
         />
         <main className={`nz-main${plant ? " has-tabbar" : ""}`} id="main">
-          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} onTab={pickTab} onFaultCount={setFaultCount} /> : <FleetView key={activeId} onOpen={openPlant} />}
+          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} onTab={pickTab} onFaultCount={setFaultCount} isAdmin={isAdmin} /> : <FleetView key={activeId} onOpen={openPlant} />}
         </main>
         {plant ? <TabBar tab={tab} onTab={pickTab} faultCount={faultCount} /> : null}
         {settings ? (
