@@ -45,7 +45,7 @@ export function InverterSettings({ inverter, name, onClose }) {
     <Sheet title={`${name} settings`} subtitle={`Read only. ${inverter.sn}`} onClose={onClose} wide>
       {loading ? <div className="nz-stack">{[0, 1, 2, 3].map((i) => <Skel key={i} h={28} />)}</div>
         : error ? <ErrorNote error={error} onRetry={refresh} />
-        : !rows.length ? <EmptyState icon="gear" title="No settings returned">Sol-Ark did not return any settings for this inverter.</EmptyState>
+        : !rows.length ? <EmptyState icon="gear" title="No data from Sol-Ark for this">Sol-Ark did not return any settings for this inverter.</EmptyState>
         : (
           <div className="nz-stack">
             <div className="nz-search">
@@ -56,9 +56,9 @@ export function InverterSettings({ inverter, name, onClose }) {
             {groups.length === 0 ? <p className="nz-muted">Nothing matches "{q}".</p> : groups.map(([g, items]) => (
               <section key={g} aria-label={g}>
                 <h3 className="nz-section">{g}</h3>
-                <dl className="nz-list">
-                  {items.map((r, i) => <div key={i} className="nz-list__row"><dt>{r.key}</dt><dd className="nz-mono nz-num">{r.value}</dd></div>)}
-                </dl>
+                <ul className="nz-group">
+                  {items.map((r, i) => <li key={i} className="nz-row"><span className="nz-row__label">{r.key}</span><span className="nz-row__value nz-row__value--strong">{r.value}</span></li>)}
+                </ul>
               </section>
             ))}
           </div>

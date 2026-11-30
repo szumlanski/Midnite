@@ -1,5 +1,6 @@
-import { fmtKwh, isNum, NA } from "@/lib/noah/format";
-import { SERIES_TEXT } from "./tokens";
+import { isNum, NA } from "@/lib/noah/format";
+import { SERIES } from "./tokens";
+import { Kwh, Ring } from "./ui";
 
 // Totals come from normalizeEnergy: month/year have `totals`; day has none, so the caller passes
 // totals integrated from the day power series (estimated=true).
@@ -27,21 +28,24 @@ export function SummaryTiles({ totals, estimated = false }) {
   const any = ["pv", "load", "grid", "export"].some((k) => isNum(t[k]) && t[k] > 0);
   const self = isNum(t.load) && t.load > 0 && isNum(t.grid) ? Math.max(0, Math.min(100, (1 - t.grid / t.load) * 100)) : null;
   const tiles = [
-    { label: "Produced", value: fmtKwh(t.pv), color: SERIES_TEXT.SOLAR },
-    { label: "Consumed", value: fmtKwh(t.load), color: SERIES_TEXT.LOAD },
-    { label: "Imported", value: fmtKwh(t.grid), color: SERIES_TEXT.GRID_IMPORT },
-    { label: "Exported", value: fmtKwh(t.export), color: SERIES_TEXT.GRID_EXPORT },
-    { label: "Self-sufficiency", value: self == null ? NA : `${Math.round(self)}%`, color: SERIES_TEXT.BATTERY },
+    { label: "Produced", v: t.pv, color: SERIES.SOLAR },
+    { label: "Consumed", v: t.load, color: SERIES.LOAD },
+    { label: "Imported", v: t.grid, color: SERIES.GRID_IMPORT },
+    { label: "Exported", v: t.export, color: SERIES.GRID_EXPORT },
   ];
   return (
     <section aria-label="Energy summary">
       <ul className="nz-tiles">
         {tiles.map((x) => (
           <li key={x.label} className="nz-tile">
-            <span className="nz-caption nz-muted">{x.label}</span>
-            <strong className={`nz-num ${any ? "" : "nz-muted"}`} style={{ color: any ? x.color : undefined }}>{any ? x.value : NA}</strong>
+            <span className="nz-caption nz-muted"><i className="nz-key" style={{ "--nz-key": x.color }} />{x.label}</span>
+            <strong className={`nz-num ${any ? "" : "nz-muted"}`}>{any ? <Kwh v={x.v} /> : NA}</strong>
           </li>
         ))}
+        <li className="nz-tile nz-tile--ring">
+          <span className="nz-caption nz-muted"><i className="nz-key" style={{ "--nz-key": SERIES.BATTERY }} />Self-sufficiency</span>
+          <Ring small value={any ? self : null} ariaLabel={any && self != null ? `Self-sufficiency ${Math.round(self)} percent` : "Self-sufficiency not available"} />
+        </li>
       </ul>
       {estimated && any ? <p className="nz-caption nz-muted" style={{ marginTop: 6 }}>Day totals are estimated from the power curve.</p> : null}
     </section>

@@ -7,6 +7,16 @@ import { toast } from "./Alerts";
 
 const MAX_SHOWN = 20000;
 
+// Captures raw Sol-Ark responses for one plant (admin only) and saves them as a JSON download.
+export async function downloadAllData(plant) {
+  if (!plant) return;
+  try {
+    const r = await noahApi("diagnostics", { plantId: plant.id, siteName: plant.name });
+    downloadJson(`noah-diagnostics-${plant.id}.json`, r);
+    toast("All data downloaded");
+  } catch (e) { toast(e.message || "Download failed", { tone: "error" }); }
+}
+
 export function AdminTools({ plant }) {
   const [busy, setBusy] = useState(false);
   const [path, setPath] = useState("/api/v1/plants");

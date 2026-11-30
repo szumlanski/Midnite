@@ -1,87 +1,91 @@
-// Noah Monitoring design tokens. Mirrored as CSS variables in styles/noah.css.
-// Deep ocean teal + sunrise coral. Keep the two files in sync.
+// Noah Monitoring design tokens. Mirrored as CSS variables in styles/noah.css. See DESIGN.md.
+// Neutral surfaces, deep teal for anything interactive, coral as the single accent. No purple.
+// Keep the two files in sync.
 
 export const LIGHT = {
-  BG: "#F1F7F8",
+  BG: "#F2F4F5",
   SURFACE: "#FFFFFF",
-  SURFACE_2: "#E6F0F2",
-  BORDER: "#CFDFE3",
-  TEXT: "#0A2A33",        // 14.6:1 on SURFACE
-  MUTED: "#476470",       // 6.3:1 on SURFACE
-  FAINT: "#9BB2B9",       // borders, dividers, disabled only. Never text.
-  PRIMARY: "#0B6E7C",     // white text on it: 5.9:1
-  PRIMARY_HOVER: "#095A66",
+  SURFACE_2: "#E9EDEF",
+  BORDER: "#D9DFE2",      // hairlines only
+  TEXT: "#0E1A1D",
+  MUTED: "#55656B",       // 6.1:1 on SURFACE
+  FAINT: "#A9B5B9",       // dividers, disabled only. Never text.
+  PRIMARY: "#0A6470",     // white text on it: 6.9:1
+  PRIMARY_HOVER: "#084F59",
   ON_PRIMARY: "#FFFFFF",
-  ACCENT: "#F2634A",      // fills, icons. Dark text on it, not white.
-  ACCENT_TEXT: "#B4381F", // 5.9:1 on SURFACE
-  ON_ACCENT: "#0A2A33",
-  SUCCESS: "#14805A",
-  WARN: "#8F5F00",
-  DANGER: "#C02537",      // white text on it: 5.9:1
-  FOCUS: "#0B6E7C",
+  ACCENT: "#E8553B",      // coral: logo sun, low battery. Nothing else.
+  ACCENT_TEXT: "#B23A22", // 6.0:1 on SURFACE
+  ON_ACCENT: "#0E1A1D",
+  SUCCESS: "#17794F",
+  WARN: "#8A5A00",
+  DANGER: "#C22F3D",      // white text on it: 5.6:1
+  FOCUS: "#0A6470",
 };
 
 export const DARK = {
-  BG: "#051A20",
-  SURFACE: "#0C2830",
-  SURFACE_2: "#12363F",
-  BORDER: "#22474F",
-  TEXT: "#E7F3F5",
-  MUTED: "#9CB9C0",
-  FAINT: "#4C6B73",
-  PRIMARY: "#35C6D2",
-  PRIMARY_HOVER: "#5AD6E0",
-  ON_PRIMARY: "#04222A",
-  ACCENT: "#FF8A70",
-  ACCENT_TEXT: "#FF9C85",
+  BG: "#0A0E0F",
+  SURFACE: "#151A1C",
+  SURFACE_2: "#212A2D",
+  BORDER: "#2B3538",
+  TEXT: "#F1F5F6",
+  MUTED: "#9AA8AD",       // 7.1:1 on SURFACE
+  FAINT: "#4A565A",
+  PRIMARY: "#4CC3CF",
+  PRIMARY_HOVER: "#74D3DC",
+  ON_PRIMARY: "#04262B",
+  ACCENT: "#FF7A5F",
+  ACCENT_TEXT: "#FF9079",
   ON_ACCENT: "#2A0E07",
-  SUCCESS: "#4FD39B",
-  WARN: "#F0BC55",
-  DANGER: "#FF7483",
-  FOCUS: "#5AD6E0",
+  SUCCESS: "#4CD197",
+  WARN: "#F2B84B",
+  DANGER: "#FF6B78",
+  FOCUS: "#74D3DC",
 };
 
-// Chart series. Same hues in both themes, tuned to read on light and dark surfaces.
+// Chart series. These are CSS variables so charts follow the theme (SVG fill/stroke and
+// inline styles both accept var()). One color, one meaning, everywhere:
+// solar amber, battery green, grid import rose, grid export cyan, load blue.
 export const SERIES = {
-  SOLAR: "#F2A91E",       // sunrise gold
-  BATTERY: "#12B886",     // sea green
-  GRID_IMPORT: "#D9466F", // rose
-  GRID_EXPORT: "#3A86D4", // sky blue
-  LOAD: "#7B5CE0",        // violet
-  SOC: "#0E9F74",
+  SOLAR: "var(--nz-solar)",
+  BATTERY: "var(--nz-battery)",
+  GRID_IMPORT: "var(--nz-grid-import)",
+  GRID_EXPORT: "var(--nz-grid-export)",
+  LOAD: "var(--nz-load)",
+  GEN: "var(--nz-gen)",
+  SOC: "var(--nz-battery)", // drawn dashed, so it never needs its own hue
 };
 
-// Small-text twins of the series fills (AA on white).
+// Small-text twins of the series fills (AA on the card surface in both themes).
 export const SERIES_TEXT = {
-  SOLAR: "#8A5A00",
-  BATTERY: "#0B7655",
-  GRID_IMPORT: "#B02C55",
-  GRID_EXPORT: "#1F63AB",
-  LOAD: "#5B3CC4",
+  SOLAR: "var(--nz-solar-text)",
+  BATTERY: "var(--nz-battery-text)",
+  GRID_IMPORT: "var(--nz-grid-import-text)",
+  GRID_EXPORT: "var(--nz-grid-export-text)",
+  LOAD: "var(--nz-load-text)",
 };
 
-// Six stable per-inverter shades. Index by inverter position, never by sort order.
-export const INVERTER_SHADES = [
-  "#0B8494", // teal
-  "#F2634A", // coral
-  "#7B5CE0", // violet
-  "#C99A1A", // brass
-  "#3A86D4", // sky
-  "#5E7F8A", // slate
-];
+// Raw hex for places CSS variables cannot reach (canvas, email, exports).
+export const SERIES_HEX = {
+  light: { SOLAR: "#F0A81C", BATTERY: "#1FA971", GRID_IMPORT: "#D64562", GRID_EXPORT: "#12A3B5", LOAD: "#2F6FE4", GEN: "#8C7A52" },
+  dark: { SOLAR: "#F6B73C", BATTERY: "#34C98A", GRID_IMPORT: "#F0627A", GRID_EXPORT: "#3CC8D6", LOAD: "#5B9BFF", GEN: "#B9A67C" },
+};
+
+// Six stable per-inverter shades (themed). Index by inverter position, never by sort order.
+// teal, coral, brass, blue, olive, slate.
+export const INVERTER_SHADES = [1, 2, 3, 4, 5, 6].map((n) => `var(--nz-inv-${n})`);
 export const inverterColor = (i) => INVERTER_SHADES[((i % 6) + 6) % 6];
 
 // Logo colors are fixed (not themed) so the mark looks the same everywhere.
 export const BRAND = {
   DEEP: "#07424D",
-  TEAL: "#0B6E7C",
-  WAVE: "#5AD6E0",
-  HULL: "#F1F7F8",
-  SUN: "#F2634A",
-  SUN_GLOW: "#FFB36B",
+  TEAL: "#0A6470",
+  WAVE: "#4CC3CF",
+  HULL: "#F2F4F5",
+  SUN: "#E8553B",
+  SUN_GLOW: "#F2F4F5", // rays are pale now: coral appears once, on the sun
 };
 
-export const RADIUS = { sm: 8, md: 12, lg: 18, pill: 999 };
+export const RADIUS = { sm: 6, md: 10, lg: 16, pill: 999 };
 export const FS = {
   caption: "var(--nz-fs-caption)",
   small: "var(--nz-fs-small)",
@@ -90,5 +94,6 @@ export const FS = {
   h3: "var(--nz-fs-h3)",
   h2: "var(--nz-fs-h2)",
   h1: "var(--nz-fs-h1)",
+  large: "var(--nz-fs-large)",
   display: "var(--nz-fs-display)",
 };

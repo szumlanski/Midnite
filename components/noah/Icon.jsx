@@ -23,6 +23,7 @@ const P = {
   plug: <><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0z" /><path d="M12 17v5" /></>,
   list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
   sort: <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />,
+  more: <><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>,
   signal: <><path d="M4 20v-3M9 20v-7M14 20V9M19 20V4" /></>,
 };
 

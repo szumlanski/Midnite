@@ -21,10 +21,17 @@ export function Pager({ kind, date, onChange }) {
   );
 }
 
-export function EnergyPanel({ plantId, kind }) {
+// sns = the selected inverters when it is a strict subset (null = whole plant). One inverter also returns PV strings.
+export function EnergyPanel({ plantId, kind, sns = null }) {
   const [dates, setDates] = useState({});
   const date = dates[kind] || dateFor(kind);
-  const { data, error, loading, refresh } = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) });
+  const perInv = Boolean(sns && sns.length);
+  const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns, kind, date } : { plantId, kind, date }, { enabled: Boolean(plantId) });
+  const { error, loading, refresh } = api;
+  // inverterenergy with sns[] answers {results, sum}; the sum is shaped like a plant energy result.
+  const data = perInv
+    ? (api.data && api.data.sum ? { ...api.data.sum, strings: sns.length === 1 && api.data.results && api.data.results[0] ? api.data.results[0].strings : null } : null)
+    : api.data;
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
   if (kind === "year") series = series.map((r) => (/^\d{1,2}$/.test(String(r.t)) ? { ...r, t: MONTHS[Number(r.t) - 1] || r.t } : r));
@@ -38,12 +45,12 @@ export function EnergyPanel({ plantId, kind }) {
       {loading ? (
         <><div className="nz-tiles">{[0, 1, 2, 3, 4].map((i) => <Skel key={i} h={64} />)}</div><Skel h={320} /></>
       ) : !error && !hasData ? (
-        <section className="nz-card"><EmptyState icon="chart" title="No data for this period">Sol-Ark returned no energy readings for {labelFor(kind, date)}. Try another {kind}.</EmptyState></section>
+        <section className="nz-card"><EmptyState icon="chart" title={`No data from Sol-Ark for this ${kind}`}>Sol-Ark returned no energy readings for {labelFor(kind, date)}{perInv ? " for the selected inverters" : ""}. Try another {kind}.</EmptyState></section>
       ) : !error ? (
         <>
           <SummaryTiles totals={totals} estimated={kind === "day"} />
           <section className="nz-card" aria-label={`${TITLES[kind]} chart`}>
-            <EnergyChart kind={kind} series={series} unit={data && data.unit} />
+            <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} />
           </section>
         </>
       ) : null}

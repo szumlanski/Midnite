@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabase } from "@/lib/noah/supabaseClient";
 import { noahApi, getActiveAccountId, setActiveAccountId, clearApiCache } from "@/lib/noah/api";
 import { AuthScreen } from "./AuthScreen";
 import { LinkAccount } from "./LinkAccount";
 import { FleetView } from "./FleetView";
-import { SiteView } from "./SiteView";
+import { SiteView, SITE_TABS } from "./SiteView";
 import { AppHeader, TabBar } from "./AppHeader";
 import { SettingsModal } from "./SettingsModal";
 import { AlertHost } from "./Alerts";
 import { ErrorNote, Skel } from "./ui";
+import { downloadAllData } from "./AdminTools";
 
 const TAB_KEY = "noah_tab";
 const PLANT_KEY = "noah_plant";
@@ -23,6 +24,7 @@ export function NoahApp() {
   const [plant, setPlant] = useState(null);
   const [tab, setTab] = useState("live");
   const [settings, setSettings] = useState(false);
+  const [faultCount, setFaultCount] = useState(0);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -56,14 +58,15 @@ export function NoahApp() {
   }, [userId, loadContext]);
 
   useEffect(() => {
-    try { const t = localStorage.getItem(TAB_KEY); if (t) setTab(t); } catch { /* ignore */ }
+    try { const t = localStorage.getItem(TAB_KEY); if (t && SITE_TABS.some((x) => x.id === t)) setTab(t); } catch { /* ignore */ }
     const p = readJson(PLANT_KEY);
     if (p && p.id) setPlant(p);
   }, []);
 
   const pickTab = (t) => { setTab(t); try { localStorage.setItem(TAB_KEY, t); } catch { /* ignore */ } };
   const openPlant = (p) => {
-    const slim = { id: p.id, name: p.name };
+    const slim = { id: p.id, name: p.name, status: p._status || "unknown" };
+    setFaultCount(0);
     setPlant(slim);
     try { sessionStorage.setItem(PLANT_KEY, JSON.stringify(slim)); } catch { /* ignore */ }
     window.scrollTo(0, 0);
@@ -76,6 +79,12 @@ export function NoahApp() {
     setSettings(false); clearApiCache(); setActiveAccountId(null); toFleet(); setCtx(null);
     await getSupabase()?.auth.signOut();
   };
+
+  const isAdmin = Boolean(ctx && ctx.role === "admin");
+  const menuItems = useMemo(
+    () => (isAdmin && plant ? [{ label: "Download all data", onSelect: () => downloadAllData(plant) }] : []),
+    [isAdmin, plant],
+  );
 
   let body;
   if (session === undefined) {
@@ -95,11 +104,12 @@ export function NoahApp() {
         <AppHeader
           plant={plant} tab={tab} onTab={pickTab} onFleet={toFleet} onSettings={() => setSettings(true)}
           accountLabel={acct && (acct.label || acct.sa_username)} multiAccount={ctx.accounts.length > 1}
+          faultCount={faultCount} menuItems={menuItems}
         />
         <main className={`nz-main${plant ? " has-tabbar" : ""}`} id="main">
-          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} /> : <FleetView key={activeId} onOpen={openPlant} />}
+          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} onTab={pickTab} onFaultCount={setFaultCount} /> : <FleetView key={activeId} onOpen={openPlant} />}
         </main>
-        {plant ? <TabBar tab={tab} onTab={pickTab} /> : null}
+        {plant ? <TabBar tab={tab} onTab={pickTab} faultCount={faultCount} /> : null}
         {settings ? (
           <SettingsModal
             ctx={ctx} activeId={activeId} plant={plant} onClose={() => setSettings(false)}

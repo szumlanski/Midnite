@@ -47,12 +47,12 @@ export function AuthScreen() {
   return (
     <main className="nz-auth">
       <div className="nz-card nz-auth__card">
-        <NoahLogo size={44} wordmark style={{ marginBottom: 20 }} />
-        <h1 style={{ fontSize: "var(--nz-fs-h2)" }}>{mode === "in" ? "Sign in" : "Create your account"}</h1>
-        <p className="nz-muted" style={{ margin: "6px 0 20px" }}>
+        <NoahLogo size={44} />
+        <header className="nz-largetitle"><h1>{mode === "in" ? "Sign in" : "Create your account"}</h1></header>
+        <p className="nz-muted nz-auth__sub">
           Monitor your Sol-Ark inverters, batteries and solar production in one place.
         </p>
-        <button type="button" className="nz-btn nz-btn--secondary nz-btn--block" onClick={google} disabled={busy}>
+        <button type="button" className="nz-btn nz-btn--block nz-auth__google" onClick={google} disabled={busy}>
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
             <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
             <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/>
@@ -61,7 +61,7 @@ export function AuthScreen() {
           </svg>
           Continue with Google
         </button>
-        <p className="nz-small nz-muted" style={{ textAlign: "center", margin: "14px 0" }}>or use email</p>
+        <p className="nz-small nz-muted nz-auth__or">or use email</p>
         <form onSubmit={submit} noValidate>
           <Field label="Email" id="auth-email">
             <input id="auth-email" className="nz-input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={Boolean(error) || undefined} />
@@ -74,11 +74,11 @@ export function AuthScreen() {
             {info ? <p className="nz-forminfo">{info}</p> : null}
             {!supabaseConfigured() ? <p className="nz-formerr">Missing NEXT_PUBLIC_NOAH_SUPABASE_URL or anon key.</p> : null}
           </div>
-          <button type="submit" className="nz-btn nz-btn--primary nz-btn--block" disabled={busy || !email || !password} style={{ marginTop: 8 }}>
+          <button type="submit" className="nz-btn nz-btn--primary nz-btn--lg nz-btn--block" disabled={busy || !email || !password}>
             {busy ? "Working..." : mode === "in" ? "Sign in" : "Create account"}
           </button>
         </form>
-        <p className="nz-small" style={{ marginTop: 16, textAlign: "center" }}>
+        <p className="nz-small nz-auth__switch">
           {mode === "in" ? "New here? " : "Already have an account? "}
           <button type="button" className="nz-linkbtn" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(""); setInfo(""); }}>
             {mode === "in" ? "Create an account" : "Sign in"}

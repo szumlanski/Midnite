@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { useApi, useNow } from "@/lib/noah/hooks";
-import { fmtAgo, fmtKwh, fmtPct, fmtPower, isNum, NA } from "@/lib/noah/format";
+import { fmtAgo, isNum, NA } from "@/lib/noah/format";
 import { Icon } from "./Icon";
-import { EmptyState, ErrorNote, Skel, StatusBadge, statusKey } from "./ui";
+import { EmptyState, ErrorNote, Kwh, Pct, Power, Ring, Skel, StatusBadge, statusKey } from "./ui";
 
 const COLS = [
   { id: "name", label: "Plant", get: (p) => (p.name || "").toLowerCase() },
@@ -12,7 +12,14 @@ const COLS = [
   { id: "soc", label: "Battery", num: true, get: (p) => p.live && p.live.soc },
   { id: "grid", label: "Grid", num: true, get: (p) => p.live && p.live.grid },
   { id: "today", label: "Today", num: true, get: (p) => p.etoday },
+  { id: "alarms", label: "Alarms", num: true, get: (p) => p.alarms },
 ];
+
+// Alarm count from plants[].alarms: null = Sol-Ark did not say, 0 = none, n = active alarms.
+function Alarms({ n }) {
+  if (!isNum(n)) return NA;
+  return n > 0 ? <span className="nz-badge nz-badge--danger">{n}</span> : <span className="nz-muted">0</span>;
+}
 
 function statusOf(p) {
   const k = statusKey(p.status);
@@ -41,7 +48,7 @@ export function FleetView({ onOpen }) {
   }, [plants, q, sort]);
 
   const online = plants.filter((p) => p._status === "online").length;
-  const issues = plants.filter((p) => p._status === "fault" || p._status === "warning").length;
+  const issues = plants.filter((p) => p._status === "fault" || p._status === "warning" || (isNum(p.alarms) && p.alarms > 0)).length;
   const pvNow = plants.reduce((s, p) => s + (p.live && isNum(p.live.pv) ? p.live.pv : 0), 0);
   const today = plants.reduce((s, p) => s + (isNum(p.etoday) ? p.etoday : 0), 0);
 
@@ -49,18 +56,19 @@ export function FleetView({ onOpen }) {
 
   return (
     <div className="nz-stack">
-      <div className="nz-between">
-        <h1 style={{ fontSize: "var(--nz-fs-h2)" }}>Your plants</h1>
-        <div className="nz-row">
-          <span className="nz-caption nz-muted nz-hide-phone" aria-live="off">{at ? `Updated ${fmtAgo((now - at) / 1000)}` : ""}</span>
-          <button type="button" className="nz-btn nz-btn--secondary" onClick={refresh} aria-label="Refresh plants"><Icon name="refresh" size={16} />Refresh</button>
+      <header className="nz-largetitle">
+        <h1>Plants</h1>
+        <div className="nz-largetitle__actions">
+          <button type="button" className="nz-btn" onClick={refresh} aria-label="Refresh plants"><Icon name="refresh" size={16} />Refresh</button>
         </div>
-      </div>
+        <p className="nz-largetitle__sub" aria-live="off">{at ? `Updated ${fmtAgo((now - at) / 1000)}` : loading ? "Loading" : ""}</p>
+      </header>
 
       <ul className="nz-tiles nz-tiles--4" aria-label="Fleet summary">
-        {[["Plants", String(plants.length)], ["Online", loading ? NA : `${online} of ${plants.length}`], ["Solar now", fmtPower(plants.length ? pvNow : null)], ["Produced today", fmtKwh(plants.length ? today : null)]].map(([k, v]) => (
-          <li key={k} className="nz-tile"><span className="nz-caption nz-muted">{k}</span><strong className="nz-num">{loading ? <Skel w={60} h={24} /> : v}</strong></li>
-        ))}
+        <li className="nz-tile"><span className="nz-caption nz-muted">Plants</span><strong className="nz-num">{loading ? <Skel w={60} h={24} /> : String(plants.length)}</strong></li>
+        <li className="nz-tile"><span className="nz-caption nz-muted">Online</span><strong className="nz-num">{loading ? <Skel w={60} h={24} /> : `${online} of ${plants.length}`}</strong></li>
+        <li className="nz-tile"><span className="nz-caption nz-muted">Solar now</span><strong className="nz-num">{loading ? <Skel w={60} h={24} /> : <Power w={plants.length ? pvNow : null} />}</strong></li>
+        <li className="nz-tile"><span className="nz-caption nz-muted">Produced today</span><strong className="nz-num">{loading ? <Skel w={60} h={24} /> : <Kwh v={plants.length ? today : null} />}</strong></li>
       </ul>
       {issues ? <p className="nz-note nz-note--warn" role="status"><Icon name="alert" size={18} /><span>{issues} plant{issues > 1 ? "s need" : " needs"} attention.</span></p> : null}
 
@@ -70,45 +78,68 @@ export function FleetView({ onOpen }) {
       </div>
 
       <ErrorNote error={error} onRetry={refresh} />
-      <section className="nz-card nz-card--flush" aria-label="Plants">
-        {loading ? <div style={{ padding: 20 }} className="nz-stack">{[0, 1, 2].map((i) => <Skel key={i} h={36} />)}</div>
-          : !rows.length ? (
+      {loading ? <section className="nz-card nz-card--flush"><div style={{ padding: 20 }} className="nz-stack">{[0, 1, 2].map((i) => <Skel key={i} h={36} />)}</div></section>
+        : !rows.length ? (
+          <section className="nz-card">
             <EmptyState icon="sun" title={plants.length ? "No plants match" : "No plants found"}>
               {plants.length ? "Try a different search." : "Sol-Ark did not return any plants for this account."}
             </EmptyState>
-          ) : (
-            <div className="nz-table-wrap">
-              <table className="nz-table nz-table--fleet">
-                <caption className="nz-sr">Plants, sortable by column</caption>
-                <thead>
-                  <tr>
-                    {COLS.map((c) => (
-                      <th key={c.id} scope="col" className={c.num ? "is-num" : ""} aria-sort={sort.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
-                        <button type="button" className="nz-thbtn" onClick={() => setSortCol(c.id)}>{c.label}<Icon name="sort" size={12} style={{ opacity: sort.id === c.id ? 1 : 0.4 }} /></button>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((p) => {
-                    const l = p.live;
-                    return (
-                      <tr key={p.id}>
-                        <td><button type="button" className="nz-linkbtn nz-plantlink" onClick={() => onOpen(p)}>{p.name}</button>{p.address ? <div className="nz-caption nz-muted nz-ellipsis nz-hide-phone" style={{ maxWidth: 220 }}>{p.address}</div> : null}</td>
-                        <td><StatusBadge status={p._status} /></td>
-                        <td className="is-num">{l ? fmtPower(l.pv) : NA}</td>
-                        <td className="is-num">{l ? fmtPower(l.load) : NA}</td>
-                        <td className="is-num">{l && isNum(l.soc) && l.soc > 0 ? fmtPct(l.soc) : NA}</td>
-                        <td className="is-num">{l && isNum(l.grid) ? `${fmtPower(Math.abs(l.grid))}${l.grid < -20 ? " out" : l.grid > 20 ? " in" : ""}` : NA}</td>
-                        <td className="is-num">{isNum(p.etoday) && p.etoday > 0 ? fmtKwh(p.etoday) : NA}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          </section>
+        ) : (
+          <>
+            <section className="nz-card nz-card--flush nz-hide-phone" aria-label="Plants">
+              <div className="nz-table-wrap">
+                <table className="nz-table nz-table--fleet">
+                  <caption className="nz-sr">Plants, sortable by column</caption>
+                  <thead>
+                    <tr>
+                      {COLS.map((c) => (
+                        <th key={c.id} scope="col" className={c.num ? "is-num" : ""} aria-sort={sort.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+                          <button type="button" className="nz-thbtn" onClick={() => setSortCol(c.id)}>{c.label}<Icon name="sort" size={12} style={{ opacity: sort.id === c.id ? 1 : 0.4 }} /></button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((p) => {
+                      const l = p.live;
+                      return (
+                        <tr key={p.id}>
+                          <td><button type="button" className="nz-linkbtn nz-plantlink" onClick={() => onOpen(p)}>{p.name}</button>{p.address ? <div className="nz-caption nz-muted nz-ellipsis" style={{ maxWidth: 220 }}>{p.address}</div> : null}</td>
+                          <td><StatusBadge status={p._status} /></td>
+                          <td className="is-num">{l ? <Power w={l.pv} /> : NA}</td>
+                          <td className="is-num">{l ? <Power w={l.load} /> : NA}</td>
+                          <td className="is-num">{l && isNum(l.soc) && l.soc > 0 ? <Pct v={l.soc} /> : NA}</td>
+                          <td className="is-num">{l && isNum(l.grid) ? <>{<Power w={Math.abs(l.grid)} />}{l.grid < -20 ? " out" : l.grid > 20 ? " in" : ""}</> : NA}</td>
+                          <td className="is-num">{isNum(p.etoday) && p.etoday > 0 ? <Kwh v={p.etoday} /> : NA}</td>
+                          <td className="is-num"><Alarms n={p.alarms} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <div className="nz-group nz-hide-desktop" role="group" aria-label="Plants">
+              {rows.map((p) => {
+                const l = p.live;
+                return (
+                  <button key={p.id} type="button" className="nz-row nz-row--plant nz-row--link" onClick={() => onOpen(p)}>
+                    <span className="nz-row__label nz-ellipsis">
+                      {p.name}
+                      <span className="nz-row__sub">
+                        <StatusBadge status={p._status} />
+                        {isNum(p.alarms) && p.alarms > 0 ? <span className="nz-badge nz-badge--danger">{p.alarms} alarm{p.alarms > 1 ? "s" : ""}</span> : null}
+                      </span>
+                    </span>
+                    <span className="nz-row__value nz-row__value--strong">{l ? <Power w={l.pv} /> : NA}</span>
+                    {l && isNum(l.soc) && l.soc > 0 ? <Ring small value={l.soc} /> : null}
+                  </button>
+                );
+              })}
             </div>
-          )}
-      </section>
+          </>
+        )}
     </div>
   );
 }

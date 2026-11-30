@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from "recharts";
-import { SERIES } from "./tokens";
+import { SERIES, inverterColor } from "./tokens";
 import { isNum } from "@/lib/noah/format";
 
 const TICK = { fill: "currentColor", fontSize: 12 };
@@ -33,7 +33,13 @@ const DAY_SERIES = [
   { id: "soc", name: "SOC", color: SERIES.SOC },
 ];
 
-export function EnergyChart({ kind, series, unit }) {
+// Strings skip coral (low battery) and blue (load): teal, brass, olive, slate.
+const STRING_IDX = [0, 2, 4, 5];
+const tkey = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t)); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : String(t); };
+
+// strings = [{label, series:[{t,value}]}] for exactly one selected inverter (day only): the production area is
+// replaced by one stacked area per PV string. Falls back to the single Solar area when no string has data.
+export function EnergyChart({ kind, series, unit, strings }) {
   const [hidden, setHidden] = useState([]);
   const rows = series || [];
   const toggle = (id) => setHidden((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]));
@@ -41,17 +47,22 @@ export function EnergyChart({ kind, series, unit }) {
   const common = { margin: { top: 8, right: 8, bottom: 0, left: 0 } };
 
   if (kind === "day") {
+    const strs = (strings || []).filter((s) => (s.series || []).some((x) => isNum(x.value))).map((s, i) => ({ id: `s${i}`, name: s.label || `PV${i + 1}`, color: inverterColor(STRING_IDX[i % STRING_IDX.length]), by: new Map((s.series || []).map((x) => [tkey(x.t), x.value])) }));
     const data = rows.map((r) => ({
+      ...Object.fromEntries(strs.map((s) => [s.id, s.by.has(tkey(r.t)) ? s.by.get(tkey(r.t)) : null])),
       t: r.t, pv: r.pv ?? null, loadNeg: isNum(r.load) ? -r.load : null,
       gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null,
       battery: r.battery ?? null, soc: r.soc ?? null,
     }));
     const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0);
-    const present = DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && data.some((d) => isNum(d[s.id])));
+    const present = [
+      ...(strs.length ? strs.map((s) => ({ id: s.id, name: s.name, color: s.color })) : []),
+      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || s.id !== "pv") && data.some((d) => isNum(d[s.id]))),
+    ];
     return (
       <div>
         <Legend items={present} hidden={hidden} onToggle={toggle} />
-        <div className="nz-chart" role="img" aria-label="Day chart: solar above zero, consumption below zero, with grid, battery and state of charge lines.">
+        <div className="nz-chart" role="img" aria-label={`Day chart: ${strs.length ? "solar by PV string" : "solar"} above zero, consumption below zero, with grid, battery and state of charge lines.`}>
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={data} {...common}>
               <CartesianGrid stroke="var(--nz-border)" strokeDasharray="3 3" vertical={false} />
@@ -60,7 +71,8 @@ export function EnergyChart({ kind, series, unit }) {
               {hasSoc && shown("soc") ? <YAxis yAxisId="s" orientation="right" domain={[0, 100]} tick={TICK} {...AXIS} tickFormatter={(v) => `${v}%`} width={42} /> : null}
               <ReferenceLine yAxisId="p" y={0} stroke="var(--nz-faint)" />
               <Tooltip content={<Tip unit={unit} />} />
-              {shown("pv") && <Area yAxisId="p" type="monotone" dataKey="pv" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+              {strs.map((s) => shown(s.id) && <Area key={s.id} yAxisId="p" type="monotone" stackId="pv" dataKey={s.id} name={s.name} stroke={s.color} fill={s.color} fillOpacity={0.5} strokeWidth={1.2} dot={false} isAnimationActive={false} />)}
+              {!strs.length && shown("pv") && <Area yAxisId="p" type="monotone" dataKey="pv" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("loadNeg") && <Area yAxisId="p" type="monotone" dataKey="loadNeg" name="Consumption" stroke={SERIES.LOAD} fill={SERIES.LOAD} fillOpacity={0.3} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("gridNet") && <Line yAxisId="p" type="monotone" dataKey="gridNet" name="Grid" stroke={SERIES.GRID_IMPORT} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
               {shown("battery") && <Line yAxisId="p" type="monotone" dataKey="battery" name="Battery" stroke={SERIES.BATTERY} strokeWidth={1.6} dot={false} isAnimationActive={false} />}

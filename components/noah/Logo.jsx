@@ -2,12 +2,11 @@ import { useId } from "react";
 import { BRAND } from "./tokens";
 
 // Noah Monitoring mark: an ark riding a wave, carrying the sun.
-// Round teal badge, coral sun as cargo, pale hull, bright wave line.
+// Flat deep-teal badge (no gradient), coral sun as cargo, pale hull and rays, bright wave line.
 // <NoahLogo size={40} /> for the mark, <NoahLogo size={32} wordmark /> for mark + name.
 export function NoahLogo({ size = 40, wordmark = false, title = "Noah Monitoring", style, className }) {
   const uid = useId().replace(/:/g, "");
   const clip = `nz-logo-clip-${uid}`;
-  const sky = `nz-logo-sky-${uid}`;
 
   const mark = (
     <svg
@@ -21,15 +20,11 @@ export function NoahLogo({ size = 40, wordmark = false, title = "Noah Monitoring
     >
       <defs>
         <clipPath id={clip}><circle cx="32" cy="32" r="32" /></clipPath>
-        <linearGradient id={sky} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={BRAND.TEAL} />
-          <stop offset="1" stopColor={BRAND.DEEP} />
-        </linearGradient>
       </defs>
       <g clipPath={`url(#${clip})`}>
-        <rect width="64" height="64" fill={`url(#${sky})`} />
+        <rect width="64" height="64" fill={BRAND.TEAL} />
         {/* sun rays */}
-        <g stroke={BRAND.SUN_GLOW} strokeWidth="2.6" strokeLinecap="round">
+        <g stroke={BRAND.SUN_GLOW} strokeWidth="2.4" strokeLinecap="round" opacity="0.85">
           <path d="M32 9v5" />
           <path d="M17.5 15.5l3.4 3.6" />
           <path d="M46.5 15.5l-3.4 3.6" />
@@ -66,19 +61,19 @@ export function NoahLogo({ size = 40, wordmark = false, title = "Noah Monitoring
       className={className}
       role="img"
       aria-label={title}
-      style={{ display: "inline-flex", alignItems: "center", gap: Math.round(size * 0.3), color: "var(--nz-text, #0A2A33)", ...style }}
+      style={{ display: "inline-flex", alignItems: "center", gap: Math.round(size * 0.3), color: "var(--nz-text, #0E1A1D)", ...style }}
     >
       {mark}
       <span style={{ display: "flex", flexDirection: "column", lineHeight: 1 }}>
-        <span style={{ fontSize: Math.round(size * 0.56), fontWeight: 800, letterSpacing: "-0.03em" }}>Noah</span>
+        <span style={{ fontSize: Math.round(size * 0.56), fontWeight: 700, letterSpacing: "-0.025em" }}>Noah</span>
         <span
           style={{
             marginTop: Math.round(size * 0.08),
             fontSize: Math.max(10, Math.round(size * 0.26)),
             fontWeight: 600,
-            letterSpacing: "0.14em",
+            letterSpacing: "0.1em",
             textTransform: "uppercase",
-            color: "var(--nz-accent-text, #B4381F)",
+            color: "var(--nz-muted, #55656B)",
           }}
         >
           Monitoring

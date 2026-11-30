@@ -1,5 +1,5 @@
-import { avg, fmtA, fmtKwh, fmtPct, fmtPower, fmtTemp, fmtV, isNum, sum, NA } from "@/lib/noah/format";
-import { EmptyState } from "./ui";
+import { avg, isNum, sum } from "@/lib/noah/format";
+import { Amps, Celsius, EmptyState, Kwh, Power, Ring, Volts } from "./ui";
 
 // Aggregates battery blocks from every inverter in `inverters`; falls back to flow.soc.
 export function summarizeBattery(inverters, flow) {
@@ -18,13 +18,8 @@ export function summarizeBattery(inverters, flow) {
   };
 }
 
-function Stat({ label, value }) {
-  return (
-    <div className="nz-stat">
-      <dt className="nz-caption nz-muted">{label}</dt>
-      <dd className="nz-num">{value}</dd>
-    </div>
-  );
+function Row({ label, children }) {
+  return <li className="nz-row"><span className="nz-row__label">{label}</span><span className="nz-row__value nz-row__value--strong">{children}</span></li>;
 }
 
 export function BatteryCard({ inverters, flow }) {
@@ -32,32 +27,27 @@ export function BatteryCard({ inverters, flow }) {
   if (!b) {
     return (
       <section className="nz-card" aria-label="Battery">
-        <h3 className="nz-card__title">Battery</h3>
+        <div className="nz-card__head"><h3 className="nz-card__title">Battery</h3></div>
         <EmptyState icon="battery" title="No battery data">This plant has no battery reporting right now.</EmptyState>
       </section>
     );
   }
   const soc = isNum(b.soc) ? Math.max(0, Math.min(100, b.soc)) : null;
-  const state = !isNum(b.power) ? "" : b.power > 20 ? "Discharging" : b.power < -20 ? "Charging" : "Idle";
-  const tone = soc == null ? "" : soc < 20 ? "is-low" : "";
+  const state = !isNum(b.power) ? "Charge" : b.power > 20 ? "Discharging" : b.power < -20 ? "Charging" : "Idle";
   return (
     <section className="nz-card" aria-label="Battery">
-      <div className="nz-between"><h3 className="nz-card__title" style={{ margin: 0 }}>Battery</h3>{state ? <span className="nz-badge nz-badge--ok">{state}</span> : null}</div>
-      <div className="nz-between" style={{ alignItems: "baseline", margin: "8px 0 6px" }}>
-        <span className="nz-display nz-num">{soc == null ? NA : fmtPct(soc)}</span>
-        <span className="nz-small nz-muted">state of charge</span>
+      <div className="nz-card__head"><h3 className="nz-card__title">Battery</h3></div>
+      <div className="nz-gauge nz-gauge--stack">
+        <Ring value={soc} label={state} />
+        <ul className="nz-group">
+          <Row label="Voltage"><Volts v={b.voltage} /></Row>
+          <Row label="Current"><Amps v={b.current} /></Row>
+          <Row label="Power"><Power w={isNum(b.power) ? Math.abs(b.power) : null} /></Row>
+          <Row label="Temperature"><Celsius v={b.temp} /></Row>
+          <Row label="Charged today"><Kwh v={b.chargeToday} /></Row>
+          <Row label="Discharged today"><Kwh v={b.dischargeToday} /></Row>
+        </ul>
       </div>
-      <div className={`nz-meter ${tone}`} role="progressbar" aria-label="Battery state of charge" aria-valuemin={0} aria-valuemax={100} aria-valuenow={soc == null ? undefined : Math.round(soc)}>
-        <span style={{ width: `${soc || 0}%` }} />
-      </div>
-      <dl className="nz-stats">
-        <Stat label="Voltage" value={fmtV(b.voltage)} />
-        <Stat label="Current" value={fmtA(b.current)} />
-        <Stat label="Power" value={isNum(b.power) ? fmtPower(Math.abs(b.power)) : NA} />
-        <Stat label="Temperature" value={fmtTemp(b.temp)} />
-        <Stat label="Charged today" value={fmtKwh(b.chargeToday)} />
-        <Stat label="Discharged today" value={fmtKwh(b.dischargeToday)} />
-      </dl>
     </section>
   );
 }
