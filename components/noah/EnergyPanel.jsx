@@ -27,9 +27,15 @@ export function EnergyPanel({ plantId, kind, sns = null }) {
   const date = dates[kind] || dateFor(kind);
   const perInv = Boolean(sns && sns.length);
   const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns, kind, date } : { plantId, kind, date }, { enabled: Boolean(plantId) });
-  const { error, loading, refresh } = api;
+  // Sol-Ark answers no per-inverter energy history yet (sweep 2026-11-30: HTTP 400 / No Permissions on every path), so when the
+  // selected-inverter call comes back empty the whole-plant series is shown instead, with a note saying so.
+  const perInvSeries = perInv && api.data && api.data.sum && Array.isArray(api.data.sum.series) ? api.data.sum.series : [];
+  const perInvEmpty = perInv && !api.loading && !api.error && !perInvSeries.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
+  const plantApi = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) && perInvEmpty });
+  const fallback = perInvEmpty;
+  const { error, loading, refresh } = fallback ? { ...plantApi, loading: plantApi.loading || (!plantApi.data && !plantApi.error) } : api;
   // inverterenergy with sns[] answers {results, sum}; the sum is shaped like a plant energy result.
-  const data = perInv
+  const data = fallback ? plantApi.data : perInv
     ? (api.data && api.data.sum ? { ...api.data.sum, strings: sns.length === 1 && api.data.results && api.data.results[0] ? api.data.results[0].strings : null } : null)
     : api.data;
 
@@ -45,9 +51,10 @@ export function EnergyPanel({ plantId, kind, sns = null }) {
       {loading ? (
         <><div className="nz-tiles">{[0, 1, 2, 3, 4].map((i) => <Skel key={i} h={64} />)}</div><Skel h={320} /></>
       ) : !error && !hasData ? (
-        <section className="nz-card"><EmptyState icon="chart" title={`No data from Sol-Ark for this ${kind}`}>Sol-Ark returned no energy readings for {labelFor(kind, date)}{perInv ? " for the selected inverters" : ""}. Try another {kind}.</EmptyState></section>
+        <section className="nz-card"><EmptyState icon="chart" title={`No data from Sol-Ark for this ${kind}`}>Sol-Ark returned no energy readings for {labelFor(kind, date)}{perInv && !fallback ? " for the selected inverters" : ""}. Try another {kind}.</EmptyState></section>
       ) : !error ? (
         <>
+          {fallback ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Sol-Ark does not provide energy history for a single inverter on this plant, so this {kind} shows the whole plant.</span></p> : null}
           <SummaryTiles totals={totals} estimated={kind === "day"} />
           <section className="nz-card" aria-label={`${TITLES[kind]} chart`}>
             <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} />

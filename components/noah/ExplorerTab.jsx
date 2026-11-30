@@ -108,7 +108,7 @@ function UnitChart({ units, series, data }) {
   );
 }
 
-export function ExplorerTab({ labels, sn }) {
+export function ExplorerTab({ labels, sn, plantId }) {
   const today = dateFor("day");
   const [range, setRange] = useState({ from: today, to: today });
   const [picked, setPicked] = useState(null); // null = defaults
@@ -121,11 +121,21 @@ export function ExplorerTab({ labels, sn }) {
     if (!sn) return undefined;
     let dead = false;
     setState((s) => ({ ...s, loading: true }));
-    Promise.allSettled(days.map((date) => noahApi("inverterenergy", { sn, kind: "day", date }))).then((res) => {
-      if (dead) return;
-      const out = res.map((r, i) => ({ date: days[i], data: r.status === "fulfilled" ? r.value : null, error: r.status === "rejected" ? r.reason : null }));
+    const finish = (out, plantLevel) => {
       const failed = out.filter((d) => d.error);
-      setState({ loading: false, days: out, error: failed.length === out.length ? failed[0].error : null, partial: failed.length && failed.length < out.length ? failed.length : 0 });
+      setState({ loading: false, days: out, plantLevel, error: failed.length === out.length ? failed[0].error : null, partial: failed.length && failed.length < out.length ? failed.length : 0 });
+    };
+    const settle = (action, body) => Promise.allSettled(days.map((date) => noahApi(action, { ...body, date }))).then((res) => res.map((r, i) => ({ date: days[i], data: r.status === "fulfilled" ? r.value : null, error: r.status === "rejected" ? r.reason : null })));
+    const hasSeries = (out) => out.some((d) => d.data && (d.data.series || []).some((r) => Object.entries(r).some(([k, v]) => k !== "t" && isNum(v))));
+    settle("inverterenergy", { sn, kind: "day" }).then(async (out) => {
+      if (dead) return;
+      // Sol-Ark answers no per-inverter history yet (sweep 2026-11-30): show the plant day series instead of a blank screen.
+      if (!hasSeries(out) && plantId) {
+        const plant = await settle("energy", { plantId, kind: "day" });
+        if (dead) return;
+        if (hasSeries(plant)) return finish(plant, true);
+      }
+      finish(out, false);
     });
     return () => { dead = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +189,7 @@ export function ExplorerTab({ labels, sn }) {
         : !catalog.length ? <section className="nz-card"><EmptyState icon="chart" title="No data from Sol-Ark for this">Sol-Ark returned no readings for this inverter in the chosen days. Try another range or inverter.</EmptyState></section>
         : (
           <>
+            {state.plantLevel ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Plant level: per-inverter history is not available from Sol-Ark, so these are the whole-plant day series, not {labels[sn] || "the selected inverter"}.</span></p> : null}
             {state.partial ? <p className="nz-note nz-note--warn"><Icon name="alert" size={18} /><span>{state.partial} day{state.partial > 1 ? "s" : ""} could not be loaded and {state.partial > 1 ? "are" : "is"} missing from the chart.</span></p> : null}
             <section className="nz-card" aria-label="Fields to chart">
               <div className="nz-card__head">

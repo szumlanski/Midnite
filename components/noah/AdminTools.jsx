@@ -79,6 +79,8 @@ export function AdminTools({ plant }) {
         <div className="nz-stack">
           <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("faults")} disabled={Boolean(sweeping) || !plant}>{sweeping === "faults" ? "Probing..." : "Probe fault endpoints"}</button>
           <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("inverter")} disabled={Boolean(sweeping) || !plant}>{sweeping === "inverter" ? "Probing..." : "Probe inverter day endpoints"}</button>
+          <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("plant")} disabled={Boolean(sweeping) || !plant}>{sweeping === "plant" ? "Probing..." : "Probe plant detail (time zone)"}</button>
+          <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("inverterday")} disabled={Boolean(sweeping) || !plant}>{sweeping === "inverterday" ? "Probing..." : "Probe inverter day columns"}</button>
         </div>
         <div aria-live="polite">
           {sweep ? (

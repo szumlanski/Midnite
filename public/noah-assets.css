@@ -790,6 +790,19 @@ dl.nz-list dd { margin: 0; color: var(--nz-muted); text-align: right; overflow-w
 .nz-compare__sn { display: block; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--nz-muted); }
 .nz-compare tr.is-diff th, .nz-compare tr.is-diff td { background: color-mix(in srgb, var(--nz-warn) 12%, var(--nz-surface)); }
 .nz-compare td.is-na { color: var(--nz-muted); }
+.nz-compare tr.is-diff td.is-outlier { background: color-mix(in srgb, var(--nz-warn) 26%, var(--nz-surface)); }
+.nz-compare .is-bold { font-weight: 700; }
+.nz-compare__mark { display: inline-block; margin-right: 6px; font-size: 11px; font-weight: 600; line-height: 16px; color: var(--nz-warn); }
+.nz-compare td .nz-compare__mark { display: block; margin: 0 0 2px; }
+.nz-compare__rowbtn, .nz-compare__toggle { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 0; color: var(--nz-primary); min-height: var(--nz-tap, 32px); }
+.nz-compare__rowbtn:focus-visible, .nz-compare__toggle:focus-visible { outline: 2px solid var(--nz-primary); outline-offset: 2px; border-radius: 4px; }
+.nz-compare__rowbtn .nz-compare__lbl { color: var(--nz-text); }
+.nz-compare__toggle { gap: 6px; color: var(--nz-muted); font-size: var(--nz-fs-caption); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.nz-compare__toggle svg { transition: transform 0.15s; }
+.nz-compare__toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.nz-compare__banner strong { font-weight: 700; }
+.nz-compare__banner.is-same > svg { color: var(--nz-success); }
+.nz-compare__banner:not(.is-same) { background: color-mix(in srgb, var(--nz-warn) 14%, var(--nz-surface)); }
 .nz-compare__flag { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 18px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--nz-warn); box-shadow: inset 0 0 0 1px currentColor; vertical-align: 1px; }
 
 /* ---- All data: cell voltage bar grid, raw JSON ---- */
@@ -821,3 +834,15 @@ dl.nz-list dd { margin: 0; color: var(--nz-muted); text-align: right; overflow-w
   .nz-pager--range .nz-pager__to { display: none; }
   .nz-invsel { margin: 0 -16px; padding: 2px 16px; }
 }
+
+/* Faults: rows show code + name + severity, then the plain-English line (2 lines max). The detail sheet lists steps and causes. */
+.nz-fault__title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.nz-fault__title strong { font-weight: 600; }
+.nz-fault__plain { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+.nz-faultsheet h3.nz-eyebrow { margin: 0 0 6px; }
+.nz-faultsheet p { margin: 0; }
+.nz-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.nz-causes { margin: 0 0 8px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.nz-causes li { display: flex; align-items: baseline; gap: 8px; }
+.nz-causes li > span:last-child { min-width: 0; }
+.nz-cause__tag { flex: none; padding: 1px 6px; }

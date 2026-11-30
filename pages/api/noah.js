@@ -3,6 +3,8 @@ import { login, BASES, normalizePlants, normalizeInverters, normalizeFlow, norma
 import { supabaseAdmin, getNoahUser, listAccounts, getAccount, withClient, dropSession } from "@/lib/noah/server";
 import { captureDiagnostics } from "@/lib/noah/diag";
 import { fetchEvents, buildEvents } from "@/lib/noah/events";
+import { siteDay } from "@/lib/noah/sitetime";
+import { resolveSite } from "@/lib/noah/siteclock";
 import { runSweep } from "@/lib/noah/sweep";
 import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, normalizeInverterEnergy, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
 
@@ -92,21 +94,29 @@ export default async function handler(req, res) {
       });
       return res.json(data);
     }
-    // faults {plantId, sn?, from?, to?} -> {active:[{id,sn,code,name,message,level,startedAt,endedAt,status,rawStatus,eventType,eventTypes,extra}],
-    //   history:[...], source:{path, range, errors}, counts:{active,history,warning,fault,total,normal,offline,alarms}}
-    //   Source = GET /api/v1/plant/{id}/events (request VERIFIED, response shape UNVERIFIED), types 1,2,3 merged, newest first,
-    //   default last 7 days. counts.active = inverterCount warning+fault when Sol-Ark answers, else the open events found.
+    // faults {plantId, sn?, from?, to?, tzOffsetMin?} -> {site:{offsetMinutes,label,tz?,source:"iana"|"derived"|"fallback"}, now, active:[{id,sn,code:"F41",name,message,startedAt,time(local string),timeLocal,at(UTC ms),status,eventType,eventTypes,extra}],
+    //   history:[...], source:{path, range, errors}, counts:{active,history,openEvents,warning,fault,total,normal,offline}}
+    //   Source = GET /api/v1/plant/{id}/events (request and response VERIFIED, items in data.record), types 1,2,3 merged, newest first,
+    //   default last 7 days. Events have no end time: active = inverterCount warning+fault > 0 AND the inverter's latest event is
+    //   at most 60 min old (see buildEvents); everything else is history. counts.active = inverterCount warning+fault when Sol-Ark
+    //   answers (can exceed active.length when no recent event matches), else the active events found.
     if (action === "faults") {
       const plantId = String(body.plantId || ""), sn = body.sn ? String(body.sn) : "";
       if (!plantId) return res.status(400).json({ error: "plantId required" });
       const out = await withClient(acct, async (c) => {
-        const [ev, cnt] = await Promise.all([fetchEvents(c.get, plantId, { sn, from: body.from, to: body.to }), settle(() => c.inverterCount(plantId))]);
-        const { active, history } = buildEvents(ev.items);
+        const fb = Number.isFinite(Number(body.tzOffsetMin)) && body.tzOffsetMin !== null ? Number(body.tzOffsetMin) : null; // browser offset, east of UTC, used only when the site clock cannot be derived
+        const site = await resolveSite(c, plantId, { fallbackMin: fb });
+        const [ev, cnt] = await Promise.all([fetchEvents(c.get, plantId, { sn, from: body.from, to: body.to, site }), settle(() => c.inverterCount(plantId))]);
+        const alarms = cnt && cnt.alarms != null ? cnt.alarms : null;
+        const built = buildEvents(ev.items, { alarms, site });
+        // from/to are site-local calendar days: drop anything the UTC-based request range let in outside them.
+        const inDays = (f) => !f.at || ((!body.from || siteDay(f.at, site) >= body.from) && (!body.to || siteDay(f.at, site) <= body.to));
+        const active = built.active, history = built.history.filter(inDays);
         const asked = ev.answered > 0;
-        return { active, history,
+        return { active, history, site, now: Date.now(),
           source: { scope: sn ? "inverter" : "plant", path: asked ? ev.path : null, range: ev.range, errors: ev.errors.slice(0, 6),
             active: { path: asked ? ev.path : null, errors: ev.errors.slice(0, 6) }, history: { path: asked ? ev.path : null, errors: [] } },
-          counts: { active: cnt && cnt.alarms != null ? cnt.alarms : active.length, history: history.length, openEvents: active.length,
+          counts: { active: alarms != null ? alarms : active.length, history: history.length, openEvents: active.length,
             warning: cnt ? cnt.warning : null, fault: cnt ? cnt.fault : null, total: cnt ? cnt.total : null, normal: cnt ? cnt.normal : null, offline: cnt ? cnt.offline : null } };
       });
       return res.json(out);
@@ -163,11 +173,11 @@ export default async function handler(req, res) {
       const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: body.siteName || null, payload }).select("id").single();
       return res.json({ id: data?.id, payload });
     }
-    // sweep {plantId, sn?, group:"faults"|"inverter"} (admin) -> {group, hosts, probed, skipped, hitCount, results:[{path,query,base,httpStatus,code,msg,dataKeys,preview,hit}], id}
+    // sweep {plantId, sn?, group:"faults"|"inverter"|"inverterday"|"plant"} (admin) -> {firstHit:{path,query,base,preview(<=6000)}, badRequests:[{msg,preview,path,query,count}], group, hosts, probed, skipped, hitCount, results:[{path,query,base,httpStatus,code,msg,dataKeys,preview,hit}], id}
     //   Bounded (5 at a time, ~45 s) matrix of paths x query variants on both hosts. Saved to noah_diagnostics as "sweep:<group>".
     if (action === "sweep") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });
-      const group = body.group === "inverter" ? "inverter" : "faults";
+      const group = ["inverter", "inverterday", "plant"].includes(body.group) ? body.group : "faults";
       const plantId = String(body.plantId || "");
       if (!plantId) return res.status(400).json({ error: "plantId required" });
       const result = await withClient(acct, async (c) => {
@@ -176,7 +186,7 @@ export default async function handler(req, res) {
         return runSweep(c, { plantId, sn, group }, { bases: BASES, budgetMs: 45000, concurrency: 5 });
       });
       const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: `sweep:${group}`, payload: result }).select("id").single();
-      return res.json({ id: data?.id, hitCount: result.hitCount, probed: result.probed, skipped: result.skipped, top: result.results.slice(0, 5), results: result.results });
+      return res.json({ id: data?.id, hitCount: result.hitCount, probed: result.probed, skipped: result.skipped, firstHit: result.firstHit, badRequests: result.badRequests, top: result.results.slice(0, 5), results: result.results });
     }
     if (action === "raw") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });

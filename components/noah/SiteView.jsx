@@ -8,6 +8,7 @@ import { CompareTab } from "./CompareTab";
 import { ExplorerTab } from "./ExplorerTab";
 import { InverterSelector, invLabelMap } from "./InverterSelector";
 import { ErrorNote, StatusBadge, Tabs } from "./ui";
+import { browserOffsetMin } from "@/lib/noah/sitetime";
 
 export const SITE_TABS = [
   { id: "live", label: "Live" }, { id: "day", label: "Day" }, { id: "month", label: "Month" }, { id: "year", label: "Year" },
@@ -21,7 +22,7 @@ const TITLES = { live: "Live", day: "Day", month: "Month", year: "Year", inverte
 export function SiteView({ plant, tab, onTab, onFaultCount }) {
   const pid = plant.id;
   const listApi = useApi("plant", { plantId: pid }, { pollMs: 60000 });
-  const faultsApi = useApi("faults", { plantId: pid }, { pollMs: 120000 });
+  const faultsApi = useApi("faults", { plantId: pid, tzOffsetMin: browserOffsetMin() }, { pollMs: 120000 });
   const invs = useMemo(() => (listApi.data && Array.isArray(listApi.data.inverters) ? listApi.data.inverters : []), [listApi.data]);
   const allSns = useMemo(() => invs.map((i) => i.sn), [invs]);
   const labels = useMemo(() => invLabelMap(invs), [invs]);
@@ -67,7 +68,7 @@ export function SiteView({ plant, tab, onTab, onFaultCount }) {
         {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} plantId={pid} kind={tab} sns={subset} /> : null}
         {tab === "faults" ? <FaultsTab plantId={pid} base={faultsApi} labels={labels} sns={subset} /> : null}
         {tab === "compare" ? <CompareTab plantId={pid} labels={labels} sns={subset} /> : null}
-        {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} /> : null}
+        {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} plantId={pid} /> : null}
       </div>
     </div>
   );
