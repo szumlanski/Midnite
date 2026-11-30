@@ -1,7 +1,9 @@
 import { encryptCred } from "@/lib/noah/crypto";
-import { login, normalizePlants, normalizeInverters, normalizeFlow, normalizeEnergy, normalizeBattery, normalizeRealtimeBlock, balanceLoad, SolArkError } from "@/lib/noah/solark";
+import { login, BASES, normalizePlants, normalizeInverters, normalizeFlow, normalizeEnergy, normalizeBattery, normalizeRealtimeBlock, balanceLoad, SolArkError } from "@/lib/noah/solark";
 import { supabaseAdmin, getNoahUser, listAccounts, getAccount, withClient, dropSession } from "@/lib/noah/server";
 import { captureDiagnostics } from "@/lib/noah/diag";
+import { fetchEvents, buildEvents } from "@/lib/noah/events";
+import { runSweep } from "@/lib/noah/sweep";
 import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, normalizeInverterEnergy, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
 
 export const config = { maxDuration: 60 };
@@ -49,10 +51,11 @@ export default async function handler(req, res) {
         const list = normalizePlants(await c.plants());
         // Live flow per plant, in parallel; a failure leaves live=null rather than failing the fleet.
         return Promise.all(list.map(async (p) => {
-          const [f, al] = await Promise.all([settle(() => c.flow(p.id)), settle(() => c.plantAlarmCount(p.id))]);
+          const [f, cnt] = await Promise.all([settle(() => c.flow(p.id)), settle(() => c.inverterCount(p.id))]);
           const flow = f ? normalizeFlow(f) : null;
-          // alarms: active alarm count (single call, first candidate path); null when unavailable.
-          return { ...p, live: flow ? { ...flow, load: balanceLoad(flow) } : null, alarms: al == null ? null : countFromList(al) };
+          // inverterCount (VERIFIED): alarms = warning + fault; null when unavailable.
+          return { ...p, live: flow ? { ...flow, load: balanceLoad(flow) } : null, alarms: cnt ? cnt.alarms : null,
+            warning: cnt ? cnt.warning : null, fault: cnt ? cnt.fault : null, inverterCount: cnt ? { total: cnt.total, normal: cnt.normal, offline: cnt.offline } : null };
         }));
       });
       return res.json({ plants });
@@ -89,29 +92,22 @@ export default async function handler(req, res) {
       });
       return res.json(data);
     }
-    // faults {plantId, sn?, from?, to?} -> {active:[{id,sn,code,name,message,level,startedAt,endedAt,status,rawStatus,extra}],
-    //   history:[...], source:{active:{path,errors}, history:{path,errors}, scope:'plant'|'inverter'}, counts:{active,history}}
-    //   Newest first. Empty lists + source.path null when no candidate endpoint answered (see docs/noah-api-notes.md).
+    // faults {plantId, sn?, from?, to?} -> {active:[{id,sn,code,name,message,level,startedAt,endedAt,status,rawStatus,eventType,eventTypes,extra}],
+    //   history:[...], source:{path, range, errors}, counts:{active,history,warning,fault,total,normal,offline,alarms}}
+    //   Source = GET /api/v1/plant/{id}/events (request VERIFIED, response shape UNVERIFIED), types 1,2,3 merged, newest first,
+    //   default last 7 days. counts.active = inverterCount warning+fault when Sol-Ark answers, else the open events found.
     if (action === "faults") {
       const plantId = String(body.plantId || ""), sn = body.sn ? String(body.sn) : "";
-      if (!plantId && !sn) return res.status(400).json({ error: "plantId or sn required" });
-      const o = { from: body.from, to: body.to };
+      if (!plantId) return res.status(400).json({ error: "plantId required" });
       const out = await withClient(acct, async (c) => {
-        const both = (fn) => Promise.all([fn({ ...o, state: "active" }), fn({ ...o, state: "history" })]);
-        let scope = sn ? "inverter" : "plant";
-        let [a, h] = await both((x) => (sn ? c.inverterAlarms(sn, x) : c.plantAlarms(plantId, x)));
-        if (!sn && !a.path && !h.path) {
-          // Plant-level paths all failed: fall back to every inverter at the plant.
-          const invs = normalizeInverters(await c.plantInverters(plantId));
-          const per = await Promise.all(invs.map((i) => both((x) => c.inverterAlarms(i.sn, x))));
-          if (per.some((p) => p[0].path || p[1].path)) {
-            const merge = (k) => normalizeFaultList(per.flatMap((p, n) => listFrom(p[k].data).map((x) => ({ sn: invs[n].sn, ...(x && typeof x === "object" ? x : { message: String(x) }) }))), k === 0 ? "active" : "resolved");
-            const A = merge(0), H = merge(1);
-            const pathOf = (k) => per.map((p) => p[k].path).find(Boolean) || null;
-            return { active: A, history: H, source: { scope: "inverter", active: { path: pathOf(0), errors: [] }, history: { path: pathOf(1), errors: [] } }, counts: { active: A.length, history: H.length } };
-          }
-        }
-        return buildFaults({ active: a.data, history: h.data, source: { scope, active: { path: a.path, errors: a.errors }, history: { path: h.path, errors: h.errors } } });
+        const [ev, cnt] = await Promise.all([fetchEvents(c.get, plantId, { sn, from: body.from, to: body.to }), settle(() => c.inverterCount(plantId))]);
+        const { active, history } = buildEvents(ev.items);
+        const asked = ev.answered > 0;
+        return { active, history,
+          source: { scope: sn ? "inverter" : "plant", path: asked ? ev.path : null, range: ev.range, errors: ev.errors.slice(0, 6),
+            active: { path: asked ? ev.path : null, errors: ev.errors.slice(0, 6) }, history: { path: asked ? ev.path : null, errors: [] } },
+          counts: { active: cnt && cnt.alarms != null ? cnt.alarms : active.length, history: history.length, openEvents: active.length,
+            warning: cnt ? cnt.warning : null, fault: cnt ? cnt.fault : null, total: cnt ? cnt.total : null, normal: cnt ? cnt.normal : null, offline: cnt ? cnt.offline : null } };
       });
       return res.json(out);
     }
@@ -142,7 +138,7 @@ export default async function handler(req, res) {
       const date = String(body.date || ymd());
       const sns = Array.isArray(body.sns) && body.sns.length ? body.sns.map(String) : body.sn ? [String(body.sn)] : [];
       if (!sns.length) return res.status(400).json({ error: "sn required" });
-      const results = await withClient(acct, (c) => Promise.all(sns.map(async (sn) => normalizeInverterEnergy(sn, kind, await c.inverterEnergySections(sn, kind, date)))));
+      const results = await withClient(acct, (c) => Promise.all(sns.map(async (sn) => normalizeInverterEnergy(sn, kind, await c.inverterEnergySections(sn, kind, date, body.plantId ? String(body.plantId) : undefined)))));
       if (!Array.isArray(body.sns)) return res.json(results[0]);
       return res.json({ results, sum: sumEnergy(results) });
     }
@@ -166,6 +162,21 @@ export default async function handler(req, res) {
       const payload = await withClient(acct, (c) => captureDiagnostics(c, String(body.plantId), ymd()));
       const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: body.siteName || null, payload }).select("id").single();
       return res.json({ id: data?.id, payload });
+    }
+    // sweep {plantId, sn?, group:"faults"|"inverter"} (admin) -> {group, hosts, probed, skipped, hitCount, results:[{path,query,base,httpStatus,code,msg,dataKeys,preview,hit}], id}
+    //   Bounded (5 at a time, ~45 s) matrix of paths x query variants on both hosts. Saved to noah_diagnostics as "sweep:<group>".
+    if (action === "sweep") {
+      if (!isAdmin) return res.status(403).json({ error: "Admin only" });
+      const group = body.group === "inverter" ? "inverter" : "faults";
+      const plantId = String(body.plantId || "");
+      if (!plantId) return res.status(400).json({ error: "plantId required" });
+      const result = await withClient(acct, async (c) => {
+        let sn = body.sn ? String(body.sn) : "";
+        if (!sn) { const invs = await settle(async () => normalizeInverters(await c.plantInverters(plantId))); sn = invs && invs[0] ? invs[0].sn : ""; }
+        return runSweep(c, { plantId, sn, group }, { bases: BASES, budgetMs: 45000, concurrency: 5 });
+      });
+      const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: `sweep:${group}`, payload: result }).select("id").single();
+      return res.json({ id: data?.id, hitCount: result.hitCount, probed: result.probed, skipped: result.skipped, top: result.results.slice(0, 5), results: result.results });
     }
     if (action === "raw") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });

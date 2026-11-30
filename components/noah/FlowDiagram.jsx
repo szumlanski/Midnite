@@ -37,7 +37,7 @@ function Node({ cx, cy, icon, title, value, sub, above }) {
       {icon28}
       <text x={cx} y={ty} textAnchor="middle" className="nz-flow-title">{title}</text>
       <text x={cx} y={ty + 26} textAnchor="middle" className="nz-flow-value">{value}</text>
-      {sub ? <text x={cx} y={ty + 46} textAnchor="middle" className="nz-flow-sub">{sub}</text> : null}
+      {sub ? <text x={cx} y={above ? ty + 42 : ty + 46} textAnchor="middle" className="nz-flow-sub">{sub}</text> : null}
     </g>
   );
 }
@@ -53,7 +53,7 @@ export function FlowDiagram({ flow, count = 1 }) {
   const batLabel = charging ? "Charging" : isNum(batW) && batW > ACTIVE_W ? "Discharging" : "Battery";
   const showGen = isNum(gen) && gen > ACTIVE_W;
   const desc = has
-    ? `Power flow. Solar ${isNum(f.pv) ? Math.round(f.pv) : "n/a"} watts, grid ${isNum(gridW) ? Math.round(gridW) : "n/a"} watts, battery ${isNum(batW) ? Math.round(batW) : "n/a"} watts, home ${isNum(f.load) ? Math.round(f.load) : "n/a"} watts.`
+    ? `Power flow. Solar ${isNum(f.pv) ? Math.round(f.pv) : "n/a"} watts${isNum(f.micro) && f.micro > ACTIVE_W ? ` including ${Math.round(f.micro)} watts from the micro inverter` : ""}, grid ${isNum(gridW) ? Math.round(gridW) : "n/a"} watts, battery ${isNum(batW) ? Math.round(batW) : "n/a"} watts, home ${isNum(f.load) ? Math.round(f.load) : "n/a"} watts.`
     : "Power flow. No live data.";
   const soc = isNum(f.soc) && f.soc > 0 ? <Num value={Math.round(f.soc)} unit="%" svg /> : null;
 
@@ -69,7 +69,7 @@ export function FlowDiagram({ flow, count = 1 }) {
       <g className="nz-flow-icon" transform={`translate(${220 - 14} ${184 - 14}) scale(${28 / 24})`}>{iconPaths("inverter")}</g>
       {count > 0 ? <text x="220" y="236" textAnchor="middle" className="nz-flow-sub">{`${count} inverter${count > 1 ? "s" : ""}`}</text> : null}
 
-      <Node cx={70} cy={84} icon="sun" title="Solar" value={<Power w={f.pv} svg />} above />
+      <Node cx={70} cy={84} icon="sun" title="Solar" value={<Power w={f.pv} svg />} sub={isNum(f.micro) && f.micro > ACTIVE_W ? "incl. micro inverter" : null} above />
       <Node cx={370} cy={84} icon="grid" title={gridLabel} value={<Power w={isNum(gridW) ? Math.abs(gridW) : null} svg />} above />
       <Node cx={70} cy={306} icon="battery" title={batLabel} value={<Power w={isNum(batW) ? Math.abs(batW) : null} svg />} sub={soc ? <>{soc} charged</> : null} />
       <Node cx={370} cy={306} icon="home" title="Home" value={<Power w={f.load} svg />} />

@@ -26,7 +26,8 @@ function Tip({ active, payload, label, unit }) {
 }
 
 const DAY_SERIES = [
-  { id: "pv", name: "Solar", color: SERIES.SOLAR },
+  { id: "pvDc", name: "Solar", color: SERIES.SOLAR },
+  { id: "micro", name: "Micro inverter", color: SERIES.MICRO },
   { id: "loadNeg", name: "Consumption", color: SERIES.LOAD },
   { id: "gridNet", name: "Grid", color: SERIES.GRID_IMPORT },
   { id: "battery", name: "Battery", color: SERIES.BATTERY },
@@ -50,14 +51,14 @@ export function EnergyChart({ kind, series, unit, strings }) {
     const strs = (strings || []).filter((s) => (s.series || []).some((x) => isNum(x.value))).map((s, i) => ({ id: `s${i}`, name: s.label || `PV${i + 1}`, color: inverterColor(STRING_IDX[i % STRING_IDX.length]), by: new Map((s.series || []).map((x) => [tkey(x.t), x.value])) }));
     const data = rows.map((r) => ({
       ...Object.fromEntries(strs.map((s) => [s.id, s.by.has(tkey(r.t)) ? s.by.get(tkey(r.t)) : null])),
-      t: r.t, pv: r.pv ?? null, loadNeg: isNum(r.load) ? -r.load : null,
+      t: r.t, pvDc: r.pvDc ?? r.pv ?? null, micro: r.micro ?? null, loadNeg: isNum(r.load) ? -r.load : null,
       gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null,
       battery: r.battery ?? null, soc: r.soc ?? null,
     }));
     const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0);
     const present = [
       ...(strs.length ? strs.map((s) => ({ id: s.id, name: s.name, color: s.color })) : []),
-      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || s.id !== "pv") && data.some((d) => isNum(d[s.id]))),
+      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || (s.id !== "pvDc" && s.id !== "micro")) && data.some((d) => isNum(d[s.id]))),
     ];
     return (
       <div>
@@ -72,7 +73,8 @@ export function EnergyChart({ kind, series, unit, strings }) {
               <ReferenceLine yAxisId="p" y={0} stroke="var(--nz-faint)" />
               <Tooltip content={<Tip unit={unit} />} />
               {strs.map((s) => shown(s.id) && <Area key={s.id} yAxisId="p" type="monotone" stackId="pv" dataKey={s.id} name={s.name} stroke={s.color} fill={s.color} fillOpacity={0.5} strokeWidth={1.2} dot={false} isAnimationActive={false} />)}
-              {!strs.length && shown("pv") && <Area yAxisId="p" type="monotone" dataKey="pv" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+              {!strs.length && shown("pvDc") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="pvDc" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+              {!strs.length && shown("micro") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="micro" name="Micro inverter" stroke={SERIES.MICRO} fill={SERIES.MICRO} fillOpacity={0.45} strokeWidth={1.2} dot={false} isAnimationActive={false} />}
               {shown("loadNeg") && <Area yAxisId="p" type="monotone" dataKey="loadNeg" name="Consumption" stroke={SERIES.LOAD} fill={SERIES.LOAD} fillOpacity={0.3} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("gridNet") && <Line yAxisId="p" type="monotone" dataKey="gridNet" name="Grid" stroke={SERIES.GRID_IMPORT} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
               {shown("battery") && <Line yAxisId="p" type="monotone" dataKey="battery" name="Battery" stroke={SERIES.BATTERY} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
@@ -85,8 +87,8 @@ export function EnergyChart({ kind, series, unit, strings }) {
   }
 
   // Month / Year: ONE shared stackId + stackOffset="sign" keeps up and down bars flush over zero.
-  const data = rows.map((r) => ({ t: r.t, pv: r.pv || 0, loadNeg: -(r.load || 0) }));
-  const items = [{ id: "pv", name: "Solar", color: SERIES.SOLAR }, { id: "loadNeg", name: "Consumption", color: SERIES.LOAD }];
+  const data = rows.map((r) => ({ t: r.t, pvDc: r.pvDc ?? r.pv ?? 0, micro: r.micro || 0, loadNeg: -(r.load || 0) }));
+  const items = [{ id: "pvDc", name: "Solar", color: SERIES.SOLAR }, ...(data.some((d) => d.micro > 0) ? [{ id: "micro", name: "Micro inverter", color: SERIES.MICRO }] : []), { id: "loadNeg", name: "Consumption", color: SERIES.LOAD }];
   return (
     <div>
       <Legend items={items} hidden={hidden} onToggle={toggle} />
@@ -98,7 +100,8 @@ export function EnergyChart({ kind, series, unit, strings }) {
             <YAxis tick={TICK} {...AXIS} tickFormatter={axisKwh} width={40} />
             <ReferenceLine y={0} stroke="var(--nz-faint)" />
             <Tooltip cursor={false} content={<Tip unit={unit || "kWh"} />} />
-            {shown("pv") && <Bar dataKey="pv" name="Solar" stackId="a" fill={SERIES.SOLAR} maxBarSize={kind === "year" ? 44 : 22} activeBar={false} isAnimationActive={false} />}
+            {shown("pvDc") && <Bar dataKey="pvDc" name="Solar" stackId="a" fill={SERIES.SOLAR} maxBarSize={kind === "year" ? 44 : 22} activeBar={false} isAnimationActive={false} />}
+            {items.some((i) => i.id === "micro") && shown("micro") && <Bar dataKey="micro" name="Micro inverter" stackId="a" fill={SERIES.MICRO} maxBarSize={kind === "year" ? 44 : 22} activeBar={false} isAnimationActive={false} />}
             {shown("loadNeg") && <Bar dataKey="loadNeg" name="Consumption" stackId="a" fill={SERIES.LOAD} maxBarSize={kind === "year" ? 44 : 22} activeBar={false} isAnimationActive={false} />}
           </BarChart>
         </ResponsiveContainer>

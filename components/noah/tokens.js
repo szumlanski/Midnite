@@ -47,6 +47,7 @@ export const DARK = {
 // solar amber, battery green, grid import rose, grid export cyan, load blue.
 export const SERIES = {
   SOLAR: "var(--nz-solar)",
+  MICRO: "var(--nz-micro)",
   BATTERY: "var(--nz-battery)",
   GRID_IMPORT: "var(--nz-grid-import)",
   GRID_EXPORT: "var(--nz-grid-export)",
@@ -66,8 +67,8 @@ export const SERIES_TEXT = {
 
 // Raw hex for places CSS variables cannot reach (canvas, email, exports).
 export const SERIES_HEX = {
-  light: { SOLAR: "#F0A81C", BATTERY: "#1FA971", GRID_IMPORT: "#D64562", GRID_EXPORT: "#12A3B5", LOAD: "#2F6FE4", GEN: "#8C7A52" },
-  dark: { SOLAR: "#F6B73C", BATTERY: "#34C98A", GRID_IMPORT: "#F0627A", GRID_EXPORT: "#3CC8D6", LOAD: "#5B9BFF", GEN: "#B9A67C" },
+  light: { SOLAR: "#F0A81C", MICRO: "#C97A00", BATTERY: "#1FA971", GRID_IMPORT: "#D64562", GRID_EXPORT: "#12A3B5", LOAD: "#2F6FE4", GEN: "#8C7A52" },
+  dark: { SOLAR: "#F6B73C", MICRO: "#FFD36B", BATTERY: "#34C98A", GRID_IMPORT: "#F0627A", GRID_EXPORT: "#3CC8D6", LOAD: "#5B9BFF", GEN: "#B9A67C" },
 };
 
 // Six stable per-inverter shades (themed). Index by inverter position, never by sort order.

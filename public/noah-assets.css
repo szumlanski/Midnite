@@ -32,6 +32,7 @@
 
   /* Data series (fills, lines, dots) and their small-text twins. */
   --nz-solar: #F0A81C;
+  --nz-micro: #C97A00;
   --nz-battery: #1FA971;
   --nz-grid-import: #D64562;
   --nz-grid-export: #12A3B5;
@@ -98,6 +99,7 @@
     --nz-shadow-1: none;
     --nz-scrim: rgba(0, 0, 0, 0.6);
     --nz-solar: #F6B73C;
+    --nz-micro: #FFD36B;
     --nz-battery: #34C98A;
     --nz-grid-import: #F0627A;
     --nz-grid-export: #3CC8D6;
@@ -142,6 +144,7 @@
   --nz-shadow-1: none;
   --nz-scrim: rgba(0, 0, 0, 0.6);
   --nz-solar: #F6B73C;
+  --nz-micro: #FFD36B;
   --nz-battery: #34C98A;
   --nz-grid-import: #F0627A;
   --nz-grid-export: #3CC8D6;

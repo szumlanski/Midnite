@@ -35,7 +35,7 @@ export function EnergyPanel({ plantId, kind, sns = null }) {
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
   if (kind === "year") series = series.map((r) => (/^\d{1,2}$/.test(String(r.t)) ? { ...r, t: MONTHS[Number(r.t) - 1] || r.t } : r));
-  const hasData = series.some((r) => ["pv", "load", "grid", "export"].some((k) => r[k] > 0));
+  const hasData = series.some((r) => ["pv", "micro", "load", "grid", "export"].some((k) => r[k] > 0));
   const totals = kind === "day" ? totalsFromDay(series, data && data.unit) : data && data.totals;
 
   return (

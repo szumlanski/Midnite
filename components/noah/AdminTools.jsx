@@ -23,6 +23,19 @@ export function AdminTools({ plant }) {
   const [query, setQuery] = useState('{"page":1,"limit":10}');
   const [out, setOut] = useState("");
   const [err, setErr] = useState("");
+  const [sweep, setSweep] = useState(null);
+  const [sweeping, setSweeping] = useState("");
+
+  // Bounded endpoint sweep (up to ~50 s). The full result is saved server side (noah_diagnostics, site_name "sweep:<group>").
+  async function probe(group) {
+    if (!plant) return;
+    setSweeping(group); setSweep(null);
+    try {
+      const r = await noahApi("sweep", { plantId: plant.id, group });
+      setSweep({ group, hitCount: r.hitCount, probed: r.probed, top: r.top || [], saved: Boolean(r.id) });
+    } catch (e) { toast(e.message || "Probe failed", { tone: "error" }); }
+    finally { setSweeping(""); }
+  }
 
   async function diag() {
     if (!plant) return;
@@ -59,6 +72,31 @@ export function AdminTools({ plant }) {
         <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={diag} disabled={busy || !plant}>
           <Icon name="download" size={16} />{plant ? `Download diagnostics for ${plant.name}` : "Open a plant first"}
         </button>
+      </section>
+      <section>
+        <h3 className="nz-section">Endpoint probes</h3>
+        <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>Tries many paths and query parameters on both Sol-Ark hosts. Takes up to a minute.</p>
+        <div className="nz-stack">
+          <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("faults")} disabled={Boolean(sweeping) || !plant}>{sweeping === "faults" ? "Probing..." : "Probe fault endpoints"}</button>
+          <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={() => probe("inverter")} disabled={Boolean(sweeping) || !plant}>{sweeping === "inverter" ? "Probing..." : "Probe inverter day endpoints"}</button>
+        </div>
+        <div aria-live="polite">
+          {sweep ? (
+            <>
+              <p className="nz-small" style={{ marginTop: 10 }}><b className="nz-num">{sweep.hitCount}</b> hit{sweep.hitCount === 1 ? "" : "s"} from {sweep.probed} requests. {sweep.saved ? "Saved. Tell Claude." : "Not saved."}</p>
+              {sweep.top.length ? (
+                <ul className="nz-group" aria-label="Top results">
+                  {sweep.top.map((h, i) => (
+                    <li key={i} className="nz-row">
+                      <span className="nz-row__label nz-mono nz-small" style={{ overflowWrap: "anywhere" }}>{h.path}<span className="nz-row__sub">{h.query ? new URLSearchParams(Object.entries(h.query).map(([k, v]) => [k, String(v)])).toString() : "no params"}{h.base ? ` · ${h.base.replace("https://", "")}` : ""}</span></span>
+                      <span className="nz-row__value">{h.hit ? "200 data" : h.httpStatus || "error"}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
+        </div>
       </section>
       <section>
         <h3 className="nz-section">Raw API runner</h3>
