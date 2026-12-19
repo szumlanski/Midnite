@@ -6,7 +6,7 @@ import { Sheet } from "./Sheet";
 import { Tabs } from "./ui";
 import { SITE_TABS, ENERGY_TABS } from "./SiteView";
 
-export function AppHeader({ plant, tab, onTab, onFleet, onSettings, accountLabel, multiAccount, faultCount = 0, menuItems }) {
+export function AppHeader({ plant, tab, onTab, onFleet, onSettings, accountLabel, multiAccount, faultCount = 0, menuItems, viewOnly = false }) {
   const tabs = SITE_TABS.map((t) => (t.id === "faults" && faultCount > 0 ? { ...t, badge: faultCount } : t));
   return (
     <header className="nz-header">
@@ -19,7 +19,8 @@ export function AppHeader({ plant, tab, onTab, onFleet, onSettings, accountLabel
         {plant ? <h1 className="nz-header__title nz-ellipsis nz-hide-phone">{plant.name}</h1> : null}
         <span className="nz-header__spacer" />
         {plant ? <Tabs tabs={tabs} value={tab} onChange={onTab} label="Plant sections" className="nz-hide-phone nz-header__tabs" /> : null}
-        {multiAccount && accountLabel ? <span className="nz-badge nz-badge--tag nz-hide-phone" title="Active Sol-Ark account">{accountLabel}</span> : null}
+        {viewOnly ? <span className="nz-badge nz-badge--tag nz-hide-phone" title="You can look but not change anything">Shared, view only</span> : null}
+        {multiAccount && accountLabel && !viewOnly ? <span className="nz-badge nz-badge--tag nz-hide-phone" title="Active Sol-Ark account">{accountLabel}</span> : null}
         {plant ? <Menu label="Plant actions" items={menuItems} /> : null}
         <button type="button" className="nz-iconbtn" onClick={onSettings} aria-label="Settings"><Icon name="gear" /></button>
       </div>

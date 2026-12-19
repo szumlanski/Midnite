@@ -884,3 +884,27 @@ select.nz-input { appearance: none; padding-right: 32px; background-image: linea
 .nz-install p { margin: 0; flex: 1; }
 .nz-install strong { display: block; font-weight: 600; }
 @media (max-width: 768px) { .nz-install { bottom: calc(72px + env(safe-area-inset-bottom)); } }
+
+/* Strings (Month and Year strings view, Settings > Strings) and sharing */
+.nz-periodview { align-self: stretch; }
+.nz-strings .nz-invsel { margin-bottom: 8px; }
+.nz-strings__chips { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; }
+.nz-strings__sw { display: inline-block; margin-right: 8px; vertical-align: baseline; }
+.nz-strings__table th, .nz-strings__table td { vertical-align: top; }
+.nz-strings__table tr.is-dim td { opacity: 0.45; }
+.nz-strings__table tfoot th, .nz-strings__table tfoot td { font-weight: 600; border-top: 1px solid var(--nz-border); }
+.nz-strings__backfill { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; }
+.nz-progress { width: 80px; height: 6px; vertical-align: middle; accent-color: var(--nz-primary); }
+.nz-strrow { padding: 10px 16px; border-top: 1px solid var(--nz-border); }
+.nz-strrow:first-child { border-top: 0; }
+.nz-strrow__h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.nz-strrow__n { font-weight: 600; }
+.nz-strrow__f { display: flex; flex-wrap: wrap; gap: 8px; }
+.nz-strrow__f .nz-input { flex: 1 1 180px; min-width: 0; }
+.nz-strrow__f .nz-strrow__kw { flex: 0 1 110px; }
+.nz-strings__table { min-width: 0; width: 100%; }
+@media (max-width: 768px) {
+  .nz-strings__table th, .nz-strings__table td { padding-left: 6px; padding-right: 6px; }
+  .nz-strings__table th { white-space: nowrap; }
+}
+.nz-strings__table td:first-child { white-space: normal; }

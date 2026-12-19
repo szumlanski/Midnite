@@ -11,6 +11,9 @@ import { loadCatalogRows, inverterEnergyFromDay, inverterParams, runParamScan, d
 import { loadHubState, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant } from "@/lib/noah/hub";
 import { externalChargeW, hubUsable } from "@/lib/noah/hubmath";
 import { NOTIFY_ACTIONS, handleNotify } from "@/lib/noah/notify/actions";
+import { isShareId, enforceShareScope, claimShares, sharedAccounts, getShareContext, plantSerials, validEmail, normEmail, MAX_SHARES, VIEWER_ACTIONS } from "@/lib/noah/share";
+import { sendEmail, buildShareMessage } from "@/lib/noah/notify/deliver";
+import { STRINGS_ACTIONS, handleStrings } from "@/lib/noah/strings";
 import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
 
 export const config = { maxDuration: 60 };
@@ -28,10 +31,47 @@ export default async function handler(req, res) {
   try {
     const { user, role, profile } = await getNoahUser(req);
     const sb = supabaseAdmin();
-    const isAdmin = role === "admin";
+    // A share viewer's active account id is "share:<id>": requests run on the OWNER's linked account, scoped to the one shared plant.
+    const shareMode = isShareId(body.accountId);
+    const isAdmin = role === "admin" && !shareMode;
 
     if (action === "accounts") {
-      return res.json({ role, email: user.email, profile, accounts: await listAccounts(user.id) });
+      await claimShares(sb, user);
+      return res.json({ role, email: user.email, profile, accounts: await listAccounts(user.id), sharedAccounts: await sharedAccounts(sb, user.id) });
+    }
+    // share_list -> {outgoing:[share rows], incoming:[sharedAccounts], ownPlants:[{id,name}]}
+    if (action === "share_list") {
+      const { data } = await sb.from("noah_shares").select("id,plant_id,plant_name,shared_with_email,status,created_at").eq("owner_user_id", user.id).neq("status", "revoked").order("created_at", { ascending: false });
+      let ownPlants = [];
+      if (!shareMode) { try { const a = await getAccount(user.id, body.accountId); ownPlants = (await withClient(a, async (c) => normalizePlants(await c.plants()))).map((p) => ({ id: String(p.id), name: p.name })); } catch { /* no account or Sol-Ark down */ } }
+      return res.json({ outgoing: data || [], incoming: await sharedAccounts(sb, user.id), ownPlants });
+    }
+    // share_create {plantId, email} -> {share, already?, emailed, emailNote?}
+    if (action === "share_create") {
+      if (shareMode) return res.status(403).json({ error: "This is view-only access." });
+      const plantId = String(body.plantId || ""), email = normEmail(body.email);
+      if (!plantId) return res.status(400).json({ error: "plantId required" });
+      if (!validEmail(email)) return res.status(400).json({ error: "Enter a valid email address." });
+      if (email === normEmail(user.email)) return res.status(400).json({ error: "That is your own email address." });
+      const a = await getAccount(user.id, body.accountId);
+      const plant = (await withClient(a, async (c) => normalizePlants(await c.plants()))).find((p) => String(p.id) === plantId);
+      if (!plant) return res.status(403).json({ error: "Not your plant" });
+      const { data: mine } = await sb.from("noah_shares").select("id,plant_id,shared_with_email,status").eq("owner_user_id", user.id).neq("status", "revoked");
+      const dup = (mine || []).find((r) => String(r.plant_id) === plantId && normEmail(r.shared_with_email) === email);
+      if (dup) return res.json({ share: dup, already: true, emailed: false });
+      if ((mine || []).length >= MAX_SHARES) return res.status(400).json({ error: `You can have up to ${MAX_SHARES} active shares.` });
+      const { data: rec } = await sb.from("noah_profiles").select("user_id").ilike("email", email.replace(/[%_]/g, (c) => `\\${c}`)).limit(1);
+      const rid = rec && rec[0] ? rec[0].user_id : null;
+      const { data: share, error } = await sb.from("noah_shares").insert({ owner_user_id: user.id, owner_account_id: a.id, plant_id: plantId, plant_name: plant.name || null, shared_with_email: email, shared_with_user_id: rid, status: rid ? "active" : "pending" }).select("id,plant_id,plant_name,shared_with_email,status,created_at").single();
+      if (error) return res.status(500).json({ error: error.message });
+      const msg = buildShareMessage({ ownerName: (profile && profile.display_name) || user.email, plantName: plant.name, invited: !rid });
+      const sent = await sendEmail({ to: email, ...msg });
+      return res.json({ share, emailed: Boolean(sent.ok), emailNote: sent.ok ? null : sent.skipped ? "Email is not set up on the server, so no invitation was sent. They can still sign in with that address." : "The invitation email could not be sent." });
+    }
+    if (action === "share_revoke") {
+      if (shareMode) return res.status(403).json({ error: "This is view-only access." });
+      await sb.from("noah_shares").update({ status: "revoked" }).eq("id", String(body.id || "")).eq("owner_user_id", user.id);
+      return res.json({ ok: true });
     }
     if (action === "linkaccount") {
       const { username, password, label } = body;
@@ -45,6 +85,7 @@ export default async function handler(req, res) {
     }
     if (action === "unlinkaccount") {
       await sb.from("noah_accounts").delete().eq("id", body.accountId).eq("user_id", user.id);
+      try { await sb.from("noah_shares").update({ status: "revoked" }).eq("owner_account_id", body.accountId).eq("owner_user_id", user.id); } catch { /* shares stay */ }
       dropSession(body.accountId);
       return res.json({ ok: true });
     }
@@ -66,9 +107,21 @@ export default async function handler(req, res) {
       return res.json(await setHubLink(sb, { plantId: body.plantId, hubSiteId: body.hubSiteId || null, userId: user.id }));
     }
 
-    if (NOTIFY_ACTIONS.has(action)) return res.json(await handleNotify(action, { user, body })); // notifications: lib/noah/notify/actions.js
+    if (NOTIFY_ACTIONS.has(action)) return res.json(await handleNotify(action, { user, body: shareMode ? { ...body, accountId: null } : body })); // notifications: lib/noah/notify/actions.js
 
-    const acct = await getAccount(user.id, body.accountId);
+    // Viewer: the owner's account, and only the allowed actions on the one shared plant (serial checks for any sn/sns).
+    let acct, share = null;
+    if (shareMode) {
+      if (!VIEWER_ACTIONS.has(action)) return res.status(403).json({ error: "This is view-only access. That action is not available." });
+      ({ acct, share } = await getShareContext(sb, user, body.accountId));
+      await enforceShareScope(action, body, share, () => plantSerials(acct, share.plantId));
+    } else acct = await getAccount(user.id, body.accountId);
+
+    // Strings: names and daily energy per PV string (lib/noah/strings.js). Own accounts must list the plant.
+    if (STRINGS_ACTIONS.has(action)) {
+      if (!shareMode && !(await ownsPlant(acct, String(body.plantId || ""), (a) => withClient(a, async (c) => normalizePlants(await c.plants()))))) return res.status(403).json({ error: "Not your plant" });
+      return res.json(await handleStrings(action, { sb, acct, user, isAdmin, viewer: shareMode, body }));
+    }
 
     // Comm Hub reads. Allowed only when the caller's own linked Sol-Ark account lists the plant.
     //   hubstate {plantId} -> {linked, siteName, soc, socMin, socMax, volts, amps, powerW(+charging), remainingAh, totalAh, kwhRemaining, cellMinV, cellMaxV, cellDeltaMv, tempC, warnings, recordedAt, ageSec, stale}
@@ -87,7 +140,7 @@ export default async function handler(req, res) {
 
     if (action === "plants") {
       const plants = await withClient(acct, async (c) => {
-        const list = normalizePlants(await c.plants());
+        const list = normalizePlants(await c.plants()).filter((p) => !share || String(p.id) === share.plantId);
         // Live flow per plant, in parallel; a failure leaves live=null rather than failing the fleet.
         return Promise.all(list.map(async (p) => {
           const [f, cnt] = await Promise.all([settle(() => c.flow(p.id)), settle(() => c.inverterCount(p.id))]);

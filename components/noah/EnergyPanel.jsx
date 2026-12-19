@@ -7,6 +7,9 @@ import { EnergyChart } from "./EnergyChart";
 import { inverterColor } from "./tokens";
 import { SummaryTiles, totalsFromDay } from "./SummaryTiles";
 import { bucket5 } from "@/lib/noah/invday";
+import { Tabs } from "./ui";
+import { StringsSection } from "./StringsSection";
+import { useStringLabels, mpptOfString } from "./stringlabels";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TITLES = { day: "Day", month: "Month", year: "Year" };
@@ -30,19 +33,21 @@ const hasEnergy = (rows) => rows.some((r) => ["pv", "micro", "load", "grid", "ex
 // Day always asks per inverter (all of them when nothing is narrowed) so the chart can stack one shade per inverter; the plant
 // series then only adds the micro inverter (AC-coupled solar). When Sol-Ark answers nothing per inverter, the whole plant is
 // shown with a note. Month goes per inverter only for a subset; Year is always the plant.
-export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {}, hubLinked = false }) {
+export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {}, hubLinked = false, periodView = "site", onPeriodView }) {
+  const { nameOf } = useStringLabels();
+  const stringsView = periodView === "strings" && kind !== "day";
   const [dates, setDates] = useState({});
   const date = dates[kind] || dateFor(kind);
   const reqSns = sns && sns.length ? sns : kind === "day" && allSns.length ? allSns : null;
   const perInv = Boolean(reqSns);
-  const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns: reqSns, kind, date, plantId } : { plantId, kind, date }, { enabled: Boolean(plantId) });
+  const api = useApi(perInv ? "inverterenergy" : "energy", perInv ? { sns: reqSns, kind, date, plantId } : { plantId, kind, date }, { enabled: Boolean(plantId) && !stringsView });
   const perInvSeries = perInv && api.data && api.data.sum && Array.isArray(api.data.sum.series) ? api.data.sum.series : [];
   const perInvEmpty = perInv && !api.loading && !api.error && !hasEnergy(perInvSeries);
-  const plantApi = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) && (perInvEmpty || (perInv && kind === "day" && !sns)) });
+  const plantApi = useApi("energy", { plantId, kind, date }, { enabled: Boolean(plantId) && !stringsView && (perInvEmpty || (perInv && kind === "day" && !sns)) });
   const fallback = perInvEmpty;
   const { error, loading, refresh } = fallback ? { ...plantApi, loading: plantApi.loading || (!plantApi.data && !plantApi.error) } : api;
   const results = perInv && api.data && Array.isArray(api.data.results) ? api.data.results : [];
-  let data = fallback ? plantApi.data : perInv ? (api.data && api.data.sum ? { ...api.data.sum, strings: reqSns.length === 1 && results[0] ? results[0].strings : null } : null) : api.data;
+  let data = fallback ? plantApi.data : perInv ? (api.data && api.data.sum ? { ...api.data.sum, strings: reqSns.length === 1 && results[0] && results[0].strings ? results[0].strings.map((x, i) => ({ ...x, label: nameOf(results[0].sn, mpptOfString(x, i)) })) : null } : null) : api.data;
   // Micro inverter (AC-coupled solar) for the whole plant: the plant day series is the reference (each inverter's own P-micro may repeat the same
   // unit on a parallel stack), so pv = per-inverter DC + plant micro. A subset keeps the per-inverter P-micro readings.
   if (!fallback && perInv && kind === "day" && !sns && data && plantApi.data && Array.isArray(plantApi.data.series)) {
@@ -56,7 +61,7 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
   // Comm Hub (linked plants, Day only): hub SOC and the external charger estimate, joined on the 5 minute key.
-  const hubDay = useApi("hubday", { plantId, date }, { enabled: Boolean(plantId) && hubLinked && kind === "day", pollMs: date === dateFor("day") ? 120000 : 0 });
+  const hubDay = useApi("hubday", { plantId, date }, { enabled: Boolean(plantId) && !stringsView && hubLinked && kind === "day", pollMs: date === dateFor("day") ? 120000 : 0 });
   const hubRows = kind === "day" && hubDay.data && hubDay.data.linked && Array.isArray(hubDay.data.rows) ? hubDay.data.rows : null;
   const hubBy = hubRows ? new Map(hubRows.map((r) => [r.t, r])) : null;
   if (hubBy) series = series.map((r) => { const h = hubBy.get(tkey(r.t)); return h ? { ...r, hubSoc: h.hubSoc, extW: h.externalW } : r; });
@@ -65,8 +70,19 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
   const hasData = hasEnergy(series);
   const totals = kind === "day" ? totalsFromDay(series, data && data.unit) : data && data.totals;
 
+  const switcher = kind !== "day" && onPeriodView ? <Tabs className="nz-tabs--block nz-periodview" label="Site or strings" value={periodView} onChange={onPeriodView} tabs={[{ id: "site", label: "Site" }, { id: "strings", label: "Strings" }]} /> : null;
+  if (stringsView) {
+    return (
+      <div className="nz-stack">
+        {switcher}
+        <Pager kind={kind} date={date} onChange={(d) => setDates((s) => ({ ...s, [kind]: d }))} />
+        <StringsSection plantId={plantId} kind={kind} date={date} />
+      </div>
+    );
+  }
   return (
     <div className="nz-stack">
+      {switcher}
       <Pager kind={kind} date={date} onChange={(d) => setDates((s) => ({ ...s, [kind]: d }))} />
       <ErrorNote error={error} onRetry={refresh} />
       {loading ? (

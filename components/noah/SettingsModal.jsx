@@ -7,6 +7,8 @@ import { LinkAccount } from "./LinkAccount";
 import { AdminTools } from "./AdminTools";
 import { NotificationsSettings } from "./NotificationsSettings";
 import { confirmAlert, toast } from "./Alerts";
+import { SharingSettings } from "./Sharing";
+import { StringsSettings } from "./StringsSettings";
 
 function Back({ onClick }) {
   return <button type="button" className="nz-btn nz-btn--ghost nz-sheetback" onClick={onClick}><Icon name="back" size={16} />Settings</button>;
@@ -40,6 +42,19 @@ function AccountView({ ctx, activeId, onSwitch, onChanged, onBack }) {
           ))}
         </ul>
       )}
+      {(ctx.sharedAccounts || []).length ? (
+        <>
+          <h3 className="nz-section">Shared with you</h3>
+          <ul className="nz-group" aria-label="Shared with you">
+            {ctx.sharedAccounts.map((a) => (
+              <li key={a.id} className="nz-row">
+                <span className="nz-row__label nz-ellipsis">{a.plantName}<span className="nz-row__sub nz-ellipsis">From {a.ownerName}. View only</span></span>
+                {a.id === activeId ? <span className="nz-badge nz-badge--ok">Active</span> : <button type="button" className="nz-btn nz-btn--ghost" onClick={() => onSwitch(a.id)}>Switch</button>}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {canAdd ? (
         <div className="nz-group nz-group--gap">
           <button type="button" className="nz-row nz-row--link" onClick={() => setLinking(true)}><span className="nz-row__label">Link a Sol-Ark account</span></button>
@@ -74,12 +89,13 @@ function ProfileView({ ctx, onChanged, onBack }) {
   );
 }
 
-export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, plant, initialTab = "menu", onClose }) {
+export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, plant, viewer = false, initialTab = "menu", onClose }) {
   const [view, setView] = useState(initialTab === "account" ? "menu" : initialTab);
-  const isAdmin = ctx.role === "admin";
+  const isAdmin = ctx.role === "admin" && !viewer;
   const accounts = ctx.accounts || [];
   const active = accounts.find((a) => a.id === activeId) || accounts[0];
-  const titles = { menu: "Settings", account: "Accounts", profile: "Profile", admin: "Admin tools", notifications: "Notifications" };
+  const sharedActive = (ctx.sharedAccounts || []).find((a) => a.id === activeId);
+  const titles = { menu: "Settings", account: "Accounts", profile: "Profile", admin: "Admin tools", notifications: "Notifications", sharing: "Sharing", strings: "PV strings" };
   const back = () => setView("menu");
   return (
     <Sheet title={titles[view] || "Settings"} subtitle={ctx.email} onClose={onClose} wide>
@@ -87,7 +103,9 @@ export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, p
         <>
           <h3 className="nz-section">Account</h3>
           <div className="nz-group">
-            <button type="button" className="nz-row nz-row--link" onClick={() => setView("account")}><span className="nz-row__label">Sol-Ark accounts</span><span className="nz-row__value">{active ? active.label || active.sa_username : "None"}</span></button>
+            <button type="button" className="nz-row nz-row--link" onClick={() => setView("account")}><span className="nz-row__label">Sol-Ark accounts</span><span className="nz-row__value">{sharedActive ? `${sharedActive.plantName} (shared)` : active ? active.label || active.sa_username : "None"}</span></button>
+            <button type="button" className="nz-row nz-row--link" onClick={() => setView("sharing")}><span className="nz-row__label">Sharing</span><span className="nz-row__value">{viewer ? "Shared with you" : "Share a plant, view only"}</span></button>
+            {plant && !viewer ? <button type="button" className="nz-row nz-row--link" onClick={() => setView("strings")}><span className="nz-row__label">Strings</span><span className="nz-row__value">Names and DC size</span></button> : null}
             <button type="button" className="nz-row nz-row--link" onClick={() => setView("notifications")}><span className="nz-row__label">Notifications</span><span className="nz-row__value">Alerts, daily digest, push</span></button>
             <button type="button" className="nz-row nz-row--link" onClick={() => setView("profile")}><span className="nz-row__label">Profile</span><span className="nz-row__value">{(ctx.profile && ctx.profile.display_name) || ""}</span></button>
           </div>
@@ -105,6 +123,8 @@ export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, p
         </>
       ) : null}
       {view === "account" ? <AccountView ctx={ctx} activeId={activeId} onSwitch={onSwitch} onChanged={onChanged} onBack={back} /> : null}
+      {view === "sharing" ? <SharingSettings ctx={ctx} activeId={activeId} viewer={viewer} onSwitch={(id) => { onSwitch(id); onClose(); }} onBack={back} /> : null}
+      {view === "strings" && plant && !viewer ? <StringsSettings plant={plant} onBack={back} /> : null}
       {view === "notifications" ? <NotificationsSettings plant={plant} onBack={back} /> : null}
       {view === "profile" ? <ProfileView ctx={ctx} onChanged={onChanged} onBack={back} /> : null}
       {view === "admin" && isAdmin ? <><Back onClick={back} /><AdminTools plant={plant} /></> : null}

@@ -11,6 +11,9 @@ import { AlertHost } from "./Alerts";
 import { ErrorNote, Skel } from "./ui";
 import { downloadAllData } from "./AdminTools";
 import { InstallHint } from "./InstallHint";
+import { ShareSheet } from "./Sharing";
+import { StringLabelsProvider } from "./stringlabels";
+import { isShareId } from "@/lib/noah/share-client";
 
 const TAB_KEY = "noah_tab";
 const PLANT_KEY = "noah_plant";
@@ -26,6 +29,7 @@ export function NoahApp() {
   const [tab, setTab] = useState("live");
   const [settings, setSettings] = useState(false);
   const [faultCount, setFaultCount] = useState(0);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -42,7 +46,7 @@ export function NoahApp() {
     try {
       const c = await noahApi("accounts", { accountId: null });
       setCtx(c);
-      const ids = (c.accounts || []).map((a) => a.id);
+      const ids = [...(c.accounts || []), ...(c.sharedAccounts || [])].map((a) => a.id);
       const saved = getActiveAccountId();
       const next = preferNew && saved && ids.includes(saved) ? saved : ids.includes(saved) ? saved : ids[0] || null;
       setActiveAccountId(next);
@@ -81,10 +85,11 @@ export function NoahApp() {
     await getSupabase()?.auth.signOut();
   };
 
-  const isAdmin = Boolean(ctx && ctx.role === "admin");
+  const viewer = isShareId(activeId);
+  const isAdmin = Boolean(ctx && ctx.role === "admin") && !viewer;
   const menuItems = useMemo(
-    () => (isAdmin && plant ? [{ label: "Download all data", onSelect: () => downloadAllData(plant) }] : []),
-    [isAdmin, plant],
+    () => (plant ? [...(viewer ? [] : [{ label: "Share this plant", onSelect: () => setSharing(true) }]), ...(isAdmin ? [{ label: "Download all data", onSelect: () => downloadAllData(plant) }] : [])] : []),
+    [isAdmin, viewer, plant],
   );
 
   let body;
@@ -96,29 +101,31 @@ export function NoahApp() {
     body = <div className="nz-main"><ErrorNote error={ctxError} onRetry={() => loadContext()} /><p style={{ marginTop: 12 }}><button type="button" className="nz-btn nz-btn--secondary" onClick={signOut}>Sign out</button></p></div>;
   } else if (!ctx) {
     body = <div className="nz-main"><div className="nz-stack"><Skel h={36} w={260} /><Skel h={120} /><Skel h={240} /></div></div>;
-  } else if (!(ctx.accounts || []).length) {
+  } else if (!(ctx.accounts || []).length && !(ctx.sharedAccounts || []).length) {
     body = <LinkAccount onLinked={() => loadContext(true)} onSignOut={signOut} />;
   } else {
-    const acct = ctx.accounts.find((a) => a.id === activeId) || ctx.accounts[0];
+    const everyAcct = [...(ctx.accounts || []), ...(ctx.sharedAccounts || [])];
+    const acct = everyAcct.find((a) => a.id === activeId) || everyAcct[0];
     body = (
-      <>
+      <StringLabelsProvider key={`${activeId}:${plant ? plant.id : ""}`} plantId={plant ? plant.id : null}>
         <AppHeader
           plant={plant} tab={tab} onTab={pickTab} onFleet={toFleet} onSettings={() => setSettings(true)}
-          accountLabel={acct && (acct.label || acct.sa_username)} multiAccount={ctx.accounts.length > 1}
+          accountLabel={acct && (acct.shared ? acct.plantName : acct.label || acct.sa_username)} multiAccount={everyAcct.length > 1} viewOnly={viewer}
           faultCount={faultCount} menuItems={menuItems}
         />
         <main className={`nz-main${plant ? " has-tabbar" : ""}`} id="main">
-          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} onTab={pickTab} onFaultCount={setFaultCount} isAdmin={isAdmin} /> : <FleetView key={activeId} onOpen={openPlant} />}
+          {plant ? <SiteView key={`${activeId}:${plant.id}`} plant={plant} tab={tab} onTab={pickTab} onFaultCount={setFaultCount} isAdmin={isAdmin} viewer={viewer} /> : <FleetView key={activeId} onOpen={openPlant} />}
         </main>
+        {sharing && plant ? <ShareSheet plant={plant} onClose={() => setSharing(false)} /> : null}
         {plant ? <TabBar tab={tab} onTab={pickTab} faultCount={faultCount} /> : null}
         {settings ? (
           <SettingsModal
-            ctx={ctx} activeId={activeId} plant={plant} onClose={() => setSettings(false)}
+            ctx={ctx} activeId={activeId} plant={plant} viewer={viewer} onClose={() => setSettings(false)}
             onSwitch={(id) => { switchAccount(id); }} onSignOut={signOut}
             onChanged={async (isNew) => { await loadContext(isNew); }}
           />
         ) : null}
-      </>
+      </StringLabelsProvider>
     );
   }
 

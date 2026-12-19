@@ -100,3 +100,13 @@ export const FS = {
   large: "var(--nz-fs-large)",
   display: "var(--nz-fs-display)",
 };
+
+// PV strings: hue = MPPT number (teal, brass, olive: clear of solar, load, grid and battery), shade = inverter position.
+// No purple, and none of the existing series colors is changed.
+const STRING_HUE = [0, 2, 4]; // indexes into INVERTER_SHADES
+const STRING_MIX = ["", " 62%, white", " 74%, black", " 42%, white", " 56%, black", " 28%, white"];
+export function stringColor(mppt, invIndex = 0) {
+  const base = inverterColor(STRING_HUE[(((Number(mppt) || 1) - 1) % 3 + 3) % 3]);
+  const mix = STRING_MIX[((invIndex % 6) + 6) % 6];
+  return mix ? `color-mix(in srgb, ${base}${mix})` : base;
+}

@@ -19,7 +19,7 @@ const WITH_SELECTOR = ["live", "day", "month", "year", "faults", "compare"];
 const TITLES = { live: "Live", day: "Day", month: "Month", year: "Year", inverters: "Inverters", faults: "Faults", compare: "Compare settings", explorer: "Explorer" };
 
 // One plant. Tab selection lives in NoahApp (header + bottom bar); this renders the panel.
-export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false }) {
+export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false, viewer = false }) {
   const pid = plant.id;
   const listApi = useApi("plant", { plantId: pid }, { pollMs: 60000 });
   const faultsApi = useApi("faults", { plantId: pid, tzOffsetMin: browserOffsetMin() }, { pollMs: 120000 });
@@ -37,13 +37,16 @@ export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false }) {
   const activeFaults = faultsApi.data && faultsApi.data.counts ? faultsApi.data.counts.active : 0;
   const status = plant.status || "unknown";
   useEffect(() => { onFaultCount?.(activeFaults); }, [activeFaults, onFaultCount]);
-  const withSelector = WITH_SELECTOR.includes(tab);
+  const [periodView, setPeriodView] = useLocalState("noah_period_view", "site"); // Month/Year: "site" | "strings"
+  const stringsView = periodView === "strings" && (tab === "month" || tab === "year");
+  const withSelector = WITH_SELECTOR.includes(tab) && !stringsView;
 
   return (
     <div role="tabpanel" aria-label={`${TITLES[tab]} view`}>
       <header className="nz-largetitle nz-hide-desktop">
         <h1>{plant.name}</h1>
         <p className="nz-largetitle__sub">
+          {viewer ? <span className="nz-badge nz-badge--tag">Shared, view only</span> : null}
           <StatusBadge status={status} />
           {invs.length ? <span>{invs.length} inverter{invs.length > 1 ? "s" : ""}</span> : null}
           {activeFaults > 0 ? <span className="nz-badge nz-badge--danger">{activeFaults} active fault{activeFaults > 1 ? "s" : ""}</span> : null}
@@ -65,7 +68,7 @@ export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false }) {
             {!listApi.error ? <InverterList inverters={listApi.data && listApi.data.inverters} loading={listApi.loading} /> : null}
           </>
         ) : null}
-        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} hubLinked={Boolean(listApi.data && listApi.data.hub && listApi.data.hub.linked)} plantId={pid} kind={tab} sns={subset} allSns={allSns} labels={labels} /> : null}
+        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} periodView={periodView} onPeriodView={setPeriodView} hubLinked={Boolean(listApi.data && listApi.data.hub && listApi.data.hub.linked)} plantId={pid} kind={tab} sns={subset} allSns={allSns} labels={labels} /> : null}
         {tab === "faults" ? <FaultsTab plantId={pid} base={faultsApi} labels={labels} sns={subset} /> : null}
         {tab === "compare" ? <CompareTab plantId={pid} labels={labels} sns={subset} /> : null}
         {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} plantId={pid} isAdmin={isAdmin} model={(invs.find((i) => i.sn === exSn) || {}).model || ""} /> : null}

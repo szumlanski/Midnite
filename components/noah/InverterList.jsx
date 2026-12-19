@@ -1,3 +1,4 @@
+import { useStringLabels } from "./stringlabels";
 import { useState } from "react";
 import { isNum, NA } from "@/lib/noah/format";
 import { inverterColor } from "./tokens";
@@ -20,7 +21,8 @@ const KV = ({ k, v }) => <div className="nz-kv"><dt>{k}</dt><dd className="nz-nu
 const Stat = ({ k, children }) => <div className="nz-stat"><dt>{k}</dt><dd>{children}</dd></div>;
 const Legs = ({ legs }) => (legs || []).map((l, i) => <KV key={i} k={`L${i + 1}`} v={<><Volts v={l.v} />, <Amps v={l.a} /></>} />);
 
-function PvStrings({ strings }) {
+function PvStrings({ strings, sn }) {
+  const { nameOf } = useStringLabels();
   if (!strings || !strings.length) return <p className="nz-small nz-muted">No PV string readings.</p>;
   return (
     <div className="nz-table-wrap">
@@ -28,7 +30,7 @@ function PvStrings({ strings }) {
         <thead><tr><th scope="col">String</th><th scope="col" className="is-num">Voltage</th><th scope="col" className="is-num">Current</th><th scope="col" className="is-num">Power</th></tr></thead>
         <tbody>
           {strings.map((s, i) => (
-            <tr key={i}><td>PV{i + 1}</td><td className="is-num"><Volts v={s.v} /></td><td className="is-num"><Amps v={s.a} /></td><td className="is-num"><Power w={s.w} /></td></tr>
+            <tr key={i}><td>{nameOf(sn, i + 1)}</td><td className="is-num"><Volts v={s.v} /></td><td className="is-num"><Amps v={s.a} /></td><td className="is-num"><Power w={s.w} /></td></tr>
           ))}
         </tbody>
       </table>
@@ -62,7 +64,7 @@ function InverterCard({ inv, index }) {
       </dl>
       {none ? <p className="nz-small nz-muted" style={{ marginTop: 12 }}>No live readings from this inverter right now. It may be offline.</p> : (
         <div className="nz-blocks">
-          <Block title="Solar input" after={<PvStrings strings={pv && pv.pv} />}>
+          <Block title="Solar input" after={<PvStrings strings={pv && pv.pv} sn={inv.sn} />}>
             <KV k="Power" v={<Power w={pv && pv.power} />} />
           </Block>
           <Block title="Grid">

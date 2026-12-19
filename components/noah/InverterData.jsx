@@ -1,3 +1,4 @@
+import { useStringLabels } from "./stringlabels";
 import { useMemo, useState } from "react";
 import { useApi } from "@/lib/noah/hooks";
 import { isNum } from "@/lib/noah/format";
@@ -84,10 +85,14 @@ function BmsSummary({ bms }) {
 }
 
 export function InverterData({ inverter, name, onClose }) {
+  const { nameOf } = useStringLabels();
   const { data, error, loading, refresh } = useApi("inverterdata", { sn: inverter.sn });
   const [q, setQ] = useState("");
   const [raw, setRaw] = useState(false);
-  const rows = useMemo(() => (data && Array.isArray(data.rows) ? data.rows : []), [data]);
+  const rows = useMemo(() => (data && Array.isArray(data.rows) ? data.rows : []).map((r) => {
+    const m = /^pvIV\.(\d+)\.(.+)$/i.exec(String(r.key)); // PV string readings carry the string name
+    return m ? { ...r, label: `${nameOf(inverter.sn, Number(m[1]) + 1)} ${String(r.label || m[2]).replace(/^.*?\b\d+\s+/, "")}`.trim() } : r;
+  }), [data, nameOf, inverter.sn]);
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const m = new Map();
