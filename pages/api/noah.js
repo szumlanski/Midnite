@@ -8,6 +8,9 @@ import { resolveSite } from "@/lib/noah/siteclock";
 import { runSweep } from "@/lib/noah/sweep";
 import { buildCatalog } from "@/lib/noah/invday";
 import { loadCatalogRows, inverterEnergyFromDay, inverterParams, runParamScan, daysBetween, ymdAdd } from "@/lib/noah/invserver";
+import { loadHubState, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant } from "@/lib/noah/hub";
+import { externalChargeW, hubUsable } from "@/lib/noah/hubmath";
+import { NOTIFY_ACTIONS, handleNotify } from "@/lib/noah/notify/actions";
 import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInverterData, sumEnergy, sumFlow, selectInverters, flattenSections, listFrom } from "@/lib/noah/extra";
 
 export const config = { maxDuration: 60 };
@@ -50,7 +53,37 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
 
+    // Comm Hub linking (admin only, no Sol-Ark account needed). hublinks {plantId?} -> {sites:[{id,name,timezone,lastReadingAt,ageSec}], link:hubstate|null}
+    if (action === "hublinks") {
+      if (!isAdmin) return res.status(403).json({ error: "Admin only" });
+      const sites = await listHubSites(sb);
+      return res.json({ sites, link: body.plantId ? await loadHubState(sb, String(body.plantId)) : null });
+    }
+    // hublink_set {plantId, hubSiteId|null} -> {linked, hubSiteId, hubName}; null removes the link.
+    if (action === "hublink_set") {
+      if (!isAdmin) return res.status(403).json({ error: "Admin only" });
+      if (!body.plantId) return res.status(400).json({ error: "plantId required" });
+      return res.json(await setHubLink(sb, { plantId: body.plantId, hubSiteId: body.hubSiteId || null, userId: user.id }));
+    }
+
+    if (NOTIFY_ACTIONS.has(action)) return res.json(await handleNotify(action, { user, body })); // notifications: lib/noah/notify/actions.js
+
     const acct = await getAccount(user.id, body.accountId);
+
+    // Comm Hub reads. Allowed only when the caller's own linked Sol-Ark account lists the plant.
+    //   hubstate {plantId} -> {linked, siteName, soc, socMin, socMax, volts, amps, powerW(+charging), remainingAh, totalAh, kwhRemaining, cellMinV, cellMaxV, cellDeltaMv, tempC, warnings, recordedAt, ageSec, stale}
+    //   hubseries {plantId, date | from,to} -> {linked, tz, from, to, series:[{t, soc, volts, amps, powerW, n}]} (5 minute buckets, site time, max 7 days)
+    //   hubday {plantId, date} -> {linked, date, rows:[{t, hubSoc, hubChargeW, inverterBatteryW, externalW}], totals:{externalKwh, hubChargedKwh, hubDischargedKwh}}
+    if (action === "hubstate" || action === "hubseries" || action === "hubday") {
+      const plantId = String(body.plantId || "");
+      if (!plantId) return res.status(400).json({ error: "plantId required" });
+      if (!(await ownsPlant(acct, plantId, (a) => withClient(a, async (c) => normalizePlants(await c.plants()))))) return res.status(403).json({ error: "Not your plant" });
+      if (action === "hubstate") return res.json(await loadHubState(sb, plantId));
+      if (action === "hubseries") return res.json(await loadHubSeries(sb, plantId, { date: body.date, from: body.from, to: body.to }));
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : ymd();
+      const plan = await settle(() => withClient(acct, async (c) => normalizeEnergy(await c.energy(plantId, "day", date), "day")));
+      return res.json(await loadHubDay(sb, plantId, date, plan && plan.series));
+    }
 
     if (action === "plants") {
       const plants = await withClient(acct, async (c) => {
@@ -64,7 +97,8 @@ export default async function handler(req, res) {
             warning: cnt ? cnt.warning : null, fault: cnt ? cnt.fault : null, inverterCount: cnt ? { total: cnt.total, normal: cnt.normal, offline: cnt.offline } : null };
         }));
       });
-      return res.json({ plants });
+      const socs = await loadHubSocs(sb, plants.map((p) => p.id)); // one batched query, {} when nothing is linked
+      return res.json({ plants: plants.map((p) => ({ ...p, hubSoc: socs[p.id] ?? null })) });
     }
     // plant {plantId, full?, sns?} -> {flow, inverters:[{...light fields, all?}], selection?, allInverters, fetchedAt}
     //   full:true adds `all` (flattened rows {section,key,label,value,unit} of battery/grid/input/load/output) per inverter.
@@ -96,6 +130,10 @@ export default async function handler(req, res) {
         if (sel) out.selection = { sns: sel.map((i) => i.sn), count: sel.length, of: allInvs.length };
         return out;
       });
+      // Comm Hub (null fields when unlinked). The external charger estimate needs the whole plant's battery power, so not for a subset.
+      const hub = await loadHubState(sb, id);
+      data.hub = hub;
+      if (hub.linked && hubUsable(hub) && !data.selection && data.flow) data.flow = { ...data.flow, external: externalChargeW({ hubW: hub.powerW, batteryW: data.flow.battery, ageSec: hub.ageSec }) };
       return res.json(data);
     }
     // faults {plantId, sn?, from?, to?, tzOffsetMin?} -> {site:{offsetMinutes,label,tz?,source:"iana"|"derived"|"fallback"}, now, active:[{id,sn,code:"F41",name,message,startedAt,time(local string),timeLocal,at(UTC ms),status,eventType,eventTypes,extra}],

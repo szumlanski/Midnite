@@ -38,6 +38,8 @@
   --nz-grid-export: #12A3B5;
   --nz-load: #2F6FE4;
   --nz-gen: #8C7A52;
+  --nz-ext: #9ABF1B;
+  --nz-ext-text: #587300;
   --nz-solar-text: #8A5A00;
   --nz-battery-text: #0F7548;
   --nz-grid-import-text: #B42C48;
@@ -104,7 +106,7 @@
     --nz-grid-import: #F0627A;
     --nz-grid-export: #3CC8D6;
     --nz-load: #5B9BFF;
-    --nz-gen: #B9A67C;
+    --nz-gen: #B9A67C; --nz-ext: #C4E04A; --nz-ext-text: #C4E04A;
     --nz-solar-text: #F6B73C;
     --nz-battery-text: #34C98A;
     --nz-grid-import-text: #F0627A;
@@ -149,7 +151,7 @@
   --nz-grid-import: #F0627A;
   --nz-grid-export: #3CC8D6;
   --nz-load: #5B9BFF;
-  --nz-gen: #B9A67C;
+  --nz-gen: #B9A67C; --nz-ext: #C4E04A; --nz-ext-text: #C4E04A;
   --nz-solar-text: #F6B73C;
   --nz-battery-text: #34C98A;
   --nz-grid-import-text: #F0627A;
@@ -532,6 +534,14 @@ body {
   .nz-skel { animation: none; }
 }
 
+/* Comm Hub integration */
+.nz-hubtag { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: var(--nz-r-sm); background: var(--nz-fill); color: var(--nz-muted); font-size: var(--nz-fs-caption); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 1px; }
+.nz-src { display: block; margin-top: 2px; font-size: var(--nz-fs-caption); color: var(--nz-muted); font-weight: 400; }
+.nz-gauge__src { text-align: center; margin-top: -6px; }
+.nz-gauge__src p { margin: 2px 0 0; }
+.nz-hubnote { margin: 0; }
+.nz-src-inline { margin-left: 4px; font-size: var(--nz-fs-caption); font-weight: 400; color: var(--nz-muted); }
+
 /* Noah Monitoring app layout. Builds on the tokens and primitives in noah.css. See DESIGN.md. */
 
 /* Root. The host app may set its own body styles, so the root sets everything it needs. */
@@ -848,3 +858,29 @@ dl.nz-list dd { margin: 0; color: var(--nz-muted); text-align: right; overflow-w
 .nz-causes li { display: flex; align-items: baseline; gap: 8px; }
 .nz-causes li > span:last-child { min-width: 0; }
 .nz-cause__tag { flex: none; padding: 1px 6px; }
+
+/* Notifications settings, switch, install hint */
+.nz-switch { position: relative; flex: none; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: var(--nz-faint); cursor: pointer; transition: background 0.15s ease; }
+.nz-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.15s ease; }
+.nz-switch[aria-checked="true"] { background: var(--nz-primary); }
+.nz-switch[aria-checked="true"]::after { transform: translateX(18px); }
+.nz-switch:disabled { opacity: 0.4; cursor: not-allowed; }
+.nz-app .nz-switch:focus-visible, .nz-sheet .nz-switch:focus-visible { outline: 2px solid var(--nz-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .nz-switch, .nz-switch::after { transition: none; } }
+select.nz-input { appearance: none; padding-right: 32px; background-image: linear-gradient(45deg, transparent 50%, var(--nz-muted) 50%), linear-gradient(135deg, var(--nz-muted) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.nz-nf-stack { display: flex; flex-direction: column; gap: 12px; }
+.nz-nf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.nz-nf-check { display: flex; align-items: center; gap: 10px; min-height: var(--nz-tap); font-size: var(--nz-fs-body); }
+.nz-nf-check input { width: 20px; height: 20px; accent-color: var(--nz-primary); }
+.nz-nf-form { display: flex; flex-direction: column; gap: 4px; }
+.nz-nf-inline { display: flex; align-items: center; gap: 8px; }
+.nz-nf-inline .nz-input { flex: 1; min-width: 0; }
+.nz-nf-unit { color: var(--nz-muted); min-width: 28px; }
+.nz-nf-row { width: 100%; }
+.nz-nf-row .nz-row__label { flex: 1 1 0; min-width: 0; text-align: left; }
+.nz-nf-log { font-size: var(--nz-fs-small); }
+.nz-nf-log .nz-row__sub { white-space: normal; }
+.nz-install { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); width: min(460px, calc(100% - 32px)); display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: var(--nz-r-lg); background: var(--nz-surface); color: var(--nz-text); border: 1px solid var(--nz-border); font-size: var(--nz-fs-body); }
+.nz-install p { margin: 0; flex: 1; }
+.nz-install strong { display: block; font-weight: 600; }
+@media (max-width: 768px) { .nz-install { bottom: calc(72px + env(safe-area-inset-bottom)); } }

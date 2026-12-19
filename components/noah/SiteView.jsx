@@ -65,7 +65,7 @@ export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false }) {
             {!listApi.error ? <InverterList inverters={listApi.data && listApi.data.inverters} loading={listApi.loading} /> : null}
           </>
         ) : null}
-        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} plantId={pid} kind={tab} sns={subset} allSns={allSns} labels={labels} /> : null}
+        {ENERGY_TABS.includes(tab) ? <EnergyPanel key={`${tab}:${subset ? subset.join(",") : "all"}`} hubLinked={Boolean(listApi.data && listApi.data.hub && listApi.data.hub.linked)} plantId={pid} kind={tab} sns={subset} allSns={allSns} labels={labels} /> : null}
         {tab === "faults" ? <FaultsTab plantId={pid} base={faultsApi} labels={labels} sns={subset} /> : null}
         {tab === "compare" ? <CompareTab plantId={pid} labels={labels} sns={subset} /> : null}
         {tab === "explorer" ? <ExplorerTab key={exSn || "none"} labels={labels} sn={exSn} plantId={pid} isAdmin={isAdmin} model={(invs.find((i) => i.sn === exSn) || {}).model || ""} /> : null}

@@ -16,7 +16,7 @@ function Tip({ active, payload, label, unit }) {
     <div className="nz-tip" role="presentation">
       <div className="nz-tip__t">{label}</div>
       {rows.map((p) => {
-        const v = p.dataKey === "soc" ? `${Math.round(p.value)}%`
+        const v = p.dataKey === "soc" || p.dataKey === "hubSoc" ? `${Math.round(p.value)}%`
           : unit === "W" ? (Math.abs(p.value) >= 1000 ? `${(Math.abs(p.value) / 1000).toFixed(2)} kW` : `${Math.round(Math.abs(p.value))} W`)
           : `${(Math.round(Math.abs(p.value) * 10) / 10)} kWh`;
         return <div key={p.dataKey} className="nz-tip__r"><span className="nz-tip__dot" style={{ background: p.color || p.stroke || p.fill }} />{p.name}<b className="nz-num">{v}</b></div>;
@@ -31,8 +31,13 @@ const DAY_SERIES = [
   { id: "loadNeg", name: "Consumption", color: SERIES.LOAD },
   { id: "gridNet", name: "Grid", color: SERIES.GRID_IMPORT },
   { id: "battery", name: "Battery", color: SERIES.BATTERY },
+  { id: "ext", name: "External chargers (est.)", color: SERIES.EXT },
+  { id: "hubSoc", name: "SOC (Comm Hub)", color: SERIES.SOC },
   { id: "soc", name: "SOC", color: SERIES.SOC },
 ];
+// With a Comm Hub, its SOC is the solid line and the inverter's own SOC is dotted.
+const socName = (hasHub) => (hasHub ? "SOC (inverter)" : "SOC");
+const INV_SOC_DASH = "1 4";
 
 // Strings skip coral (low battery) and blue (load): teal, brass, olive, slate.
 const STRING_IDX = [0, 2, 4, 5];
@@ -57,12 +62,13 @@ export function EnergyChart({ kind, series, unit, strings, perInv }) {
       ...Object.fromEntries(strs.map((s) => [s.id, s.by.has(tkey(r.t)) ? s.by.get(tkey(r.t)) : null])),
       t: r.t, pvDc: r.pvDc ?? r.pv ?? null, micro: r.micro ?? null, loadNeg: isNum(r.load) ? -r.load : null,
       gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null,
-      battery: r.battery ?? null, soc: r.soc ?? null,
+      battery: r.battery ?? null, soc: r.soc ?? null, hubSoc: isNum(r.hubSoc) ? r.hubSoc : null, ext: isNum(r.extW) && r.extW > 0 ? r.extW : null,
     }));
-    const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0);
+    const hasHubSoc = data.some((d) => isNum(d.hubSoc) && d.hubSoc > 0);
+    const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0) || hasHubSoc;
     const present = [
       ...(strs.length ? strs.map((s) => ({ id: s.id, name: s.name, color: s.color })) : []),
-      ...DAY_SERIES.filter((s) => (s.id !== "soc" || hasSoc) && (!strs.length || s.id !== "pvDc") && data.some((d) => isNum(d[s.id]) && (s.id !== "micro" || d.micro > 0))),
+      ...DAY_SERIES.filter((s) => (!strs.length || s.id !== "pvDc") && data.some((d) => isNum(d[s.id]) && (s.id !== "micro" || d.micro > 0) && ((s.id !== "soc" && s.id !== "hubSoc") || d[s.id] > 0))).map((s) => (s.id === "soc" ? { ...s, name: socName(hasHubSoc) } : s)),
     ];
     return (
       <div>
@@ -79,10 +85,12 @@ export function EnergyChart({ kind, series, unit, strings, perInv }) {
               {strs.map((s) => shown(s.id) && <Area key={s.id} yAxisId="p" type="monotone" stackId="pv" dataKey={s.id} name={s.name} stroke={s.color} fill={s.color} fillOpacity={0.5} strokeWidth={1.2} dot={false} isAnimationActive={false} />)}
               {!strs.length && shown("pvDc") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="pvDc" name="Solar" stroke={SERIES.SOLAR} fill={SERIES.SOLAR} fillOpacity={0.35} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("micro") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="micro" name="Micro inverter" stroke={SERIES.MICRO} fill={SERIES.MICRO} fillOpacity={0.45} strokeWidth={1.2} dot={false} isAnimationActive={false} />}
+              {shown("ext") && data.some((d) => isNum(d.ext)) && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="ext" name="External chargers (est.)" stroke={SERIES.EXT} fill={SERIES.EXT} fillOpacity={0.5} strokeWidth={1.2} dot={false} isAnimationActive={false} />}
               {shown("loadNeg") && <Area yAxisId="p" type="monotone" dataKey="loadNeg" name="Consumption" stroke={SERIES.LOAD} fill={SERIES.LOAD} fillOpacity={0.3} strokeWidth={1.5} dot={false} isAnimationActive={false} />}
               {shown("gridNet") && <Line yAxisId="p" type="monotone" dataKey="gridNet" name="Grid" stroke={SERIES.GRID_IMPORT} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
               {shown("battery") && <Line yAxisId="p" type="monotone" dataKey="battery" name="Battery" stroke={SERIES.BATTERY} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
-              {hasSoc && shown("soc") && <Line yAxisId="s" type="monotone" dataKey="soc" name="SOC" stroke={SERIES.SOC} strokeWidth={1.6} strokeDasharray="4 3" dot={false} isAnimationActive={false} />}
+              {hasHubSoc && shown("hubSoc") && <Line yAxisId="s" type="monotone" dataKey="hubSoc" name="SOC (Comm Hub)" stroke={SERIES.SOC} strokeWidth={2} dot={false} isAnimationActive={false} />}
+              {hasSoc && shown("soc") && <Line yAxisId="s" type="monotone" dataKey="soc" name={socName(hasHubSoc)} stroke={SERIES.SOC} strokeWidth={hasHubSoc ? 1.8 : 1.6} strokeDasharray={hasHubSoc ? INV_SOC_DASH : "4 3"} strokeLinecap={hasHubSoc ? "round" : undefined} dot={false} isAnimationActive={false} />}
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -122,19 +130,23 @@ function InvDay({ perInv, rows, hidden, onToggle, common }) {
   const inv = perInv.map((p, i) => ({ ...p, k: `i${i}`, by: new Map((p.series || []).map((r) => [tkey(r.t), r])) }));
   const data = rows.map((r) => {
     const key = tkey(r.t);
-    const o = { t: r.t, micro: isNum(r.micro) && r.micro > 0 ? r.micro : null, gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null, battery: r.battery ?? null, soc: r.soc ?? null };
+    const o = { t: r.t, micro: isNum(r.micro) && r.micro > 0 ? r.micro : null, gridNet: isNum(r.grid) || isNum(r.export) ? (r.grid || 0) - (r.export || 0) : null, battery: r.battery ?? null, soc: r.soc ?? null, hubSoc: isNum(r.hubSoc) ? r.hubSoc : null, ext: isNum(r.extW) && r.extW > 0 ? r.extW : null };
     for (const p of inv) { const q = p.by.get(key); const dc = q ? (isNum(q.pvDc) ? q.pvDc : q.pv) : null; o[`pv_${p.k}`] = isNum(dc) ? dc : null; o[`ld_${p.k}`] = q && isNum(q.load) ? -q.load : null; }
     return o;
   });
   const shown = (id) => !hidden.includes(id);
-  const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0);
+  const hasHubSoc = data.some((d) => isNum(d.hubSoc) && d.hubSoc > 0);
+  const hasSoc = data.some((d) => isNum(d.soc) && d.soc > 0) || hasHubSoc;
   const hasMicro = data.some((d) => isNum(d.micro));
+  const hasExt = data.some((d) => isNum(d.ext));
   const items = [
     ...inv.map((p) => ({ id: `inv:${p.sn}`, name: p.name, color: p.color })),
     ...(hasMicro ? [{ id: "micro", name: "Micro inverter", color: SERIES.MICRO }] : []),
     ...(data.some((d) => isNum(d.gridNet)) ? [{ id: "gridNet", name: "Grid", color: SERIES.GRID_IMPORT }] : []),
     ...(data.some((d) => isNum(d.battery)) ? [{ id: "battery", name: "Battery", color: SERIES.BATTERY }] : []),
-    ...(hasSoc ? [{ id: "soc", name: "SOC", color: SERIES.SOC }] : []),
+    ...(hasExt ? [{ id: "ext", name: "External chargers (est.)", color: SERIES.EXT }] : []),
+    ...(hasHubSoc ? [{ id: "hubSoc", name: "SOC (Comm Hub)", color: SERIES.SOC }] : []),
+    ...(data.some((d) => isNum(d.soc) && d.soc > 0) ? [{ id: "soc", name: socName(hasHubSoc), color: SERIES.SOC }] : []),
   ];
   const live = inv.filter((p) => shown(`inv:${p.sn}`));
   return (
@@ -148,13 +160,15 @@ function InvDay({ perInv, rows, hidden, onToggle, common }) {
             <YAxis yAxisId="p" tick={TICK} {...AXIS} tickFormatter={axisPower} width={40} />
             {hasSoc && shown("soc") ? <YAxis yAxisId="s" orientation="right" domain={[0, 100]} tick={TICK} {...AXIS} tickFormatter={(v) => `${v}%`} width={42} /> : null}
             <ReferenceLine yAxisId="p" y={0} stroke="var(--nz-faint)" />
-            <Tooltip content={<InvTip inv={live} hasMicro={hasMicro && shown("micro")} />} />
+            <Tooltip content={<InvTip inv={live} hasMicro={hasMicro && shown("micro")} hasHub={hasHubSoc} />} />
             {live.map((p) => <Area key={`pv${p.k}`} yAxisId="p" type="monotone" stackId="pv" dataKey={`pv_${p.k}`} name={`${p.name} solar`} stroke={p.color} fill={p.color} fillOpacity={0.5} strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />)}
             {hasMicro && shown("micro") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="micro" name="Micro inverter" stroke={SERIES.MICRO} fill={SERIES.MICRO} fillOpacity={0.45} strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />}
+            {hasExt && shown("ext") && <Area yAxisId="p" type="monotone" stackId="pv" dataKey="ext" name="External chargers (est.)" stroke={SERIES.EXT} fill={SERIES.EXT} fillOpacity={0.5} strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />}
             {live.map((p) => <Area key={`ld${p.k}`} yAxisId="p" type="monotone" stackId="ld" dataKey={`ld_${p.k}`} name={`${p.name} consumption`} stroke={p.color} fill={p.color} fillOpacity={0.22} strokeWidth={1.2} dot={false} connectNulls isAnimationActive={false} />)}
             {shown("gridNet") && <Line yAxisId="p" type="monotone" dataKey="gridNet" name="Grid" stroke={SERIES.GRID_IMPORT} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
             {shown("battery") && <Line yAxisId="p" type="monotone" dataKey="battery" name="Battery" stroke={SERIES.BATTERY} strokeWidth={1.6} dot={false} isAnimationActive={false} />}
-            {hasSoc && shown("soc") && <Line yAxisId="s" type="monotone" dataKey="soc" name="SOC" stroke={SERIES.SOC} strokeWidth={1.6} strokeDasharray="4 3" dot={false} isAnimationActive={false} />}
+            {hasHubSoc && shown("hubSoc") && <Line yAxisId="s" type="monotone" dataKey="hubSoc" name="SOC (Comm Hub)" stroke={SERIES.SOC} strokeWidth={2} dot={false} isAnimationActive={false} />}
+            {hasSoc && shown("soc") && <Line yAxisId="s" type="monotone" dataKey="soc" name={socName(hasHubSoc)} stroke={SERIES.SOC} strokeWidth={hasHubSoc ? 1.8 : 1.6} strokeDasharray={hasHubSoc ? INV_SOC_DASH : "4 3"} strokeLinecap={hasHubSoc ? "round" : undefined} dot={false} isAnimationActive={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -162,10 +176,10 @@ function InvDay({ perInv, rows, hidden, onToggle, common }) {
   );
 }
 
-function InvTip({ active, payload, label, inv, hasMicro }) {
+function InvTip({ active, payload, label, inv, hasMicro, hasHub }) {
   if (!active || !payload || !payload.length) return null;
   const d = payload[0].payload || {};
-  const pvTotal = inv.reduce((s, p) => s + (d[`pv_${p.k}`] || 0), 0) + (hasMicro ? d.micro || 0 : 0);
+  const pvTotal = inv.reduce((s, p) => s + (d[`pv_${p.k}`] || 0), 0) + (hasMicro ? d.micro || 0 : 0) + (d.ext || 0);
   const ldTotal = inv.reduce((s, p) => s + (d[`ld_${p.k}`] ? -d[`ld_${p.k}`] : 0), 0);
   return (
     <div className="nz-tip" role="presentation">
@@ -177,7 +191,9 @@ function InvTip({ active, payload, label, inv, hasMicro }) {
       <div className="nz-tip__r" style={{ marginTop: 4 }}>Solar / consumption<b className="nz-num">{fmtW(pvTotal)} / {fmtW(ldTotal)}</b></div>
       {isNum(d.gridNet) ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.GRID_IMPORT }} />Grid<b className="nz-num">{fmtW(d.gridNet)}</b></div> : null}
       {isNum(d.battery) ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.BATTERY }} />Battery<b className="nz-num">{fmtW(d.battery)}</b></div> : null}
-      {isNum(d.soc) && d.soc > 0 ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.SOC }} />SOC<b className="nz-num">{Math.round(d.soc)}%</b></div> : null}
+      {isNum(d.ext) ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.EXT }} />External chargers (est.)<b className="nz-num">{fmtW(d.ext)}</b></div> : null}
+      {isNum(d.hubSoc) && d.hubSoc > 0 ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.SOC }} />SOC (Comm Hub)<b className="nz-num">{Math.round(d.hubSoc)}%</b></div> : null}
+      {isNum(d.soc) && d.soc > 0 ? <div className="nz-tip__r"><span className="nz-tip__dot" style={{ background: SERIES.SOC }} />{socName(hasHub)}<b className="nz-num">{Math.round(d.soc)}%</b></div> : null}
       <div className="nz-caption nz-muted" style={{ marginTop: 4 }}>Per inverter: solar / consumption</div>
     </div>
   );

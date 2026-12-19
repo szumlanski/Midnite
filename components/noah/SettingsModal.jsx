@@ -5,6 +5,7 @@ import { Field } from "./ui";
 import { Icon } from "./Icon";
 import { LinkAccount } from "./LinkAccount";
 import { AdminTools } from "./AdminTools";
+import { NotificationsSettings } from "./NotificationsSettings";
 import { confirmAlert, toast } from "./Alerts";
 
 function Back({ onClick }) {
@@ -78,7 +79,7 @@ export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, p
   const isAdmin = ctx.role === "admin";
   const accounts = ctx.accounts || [];
   const active = accounts.find((a) => a.id === activeId) || accounts[0];
-  const titles = { menu: "Settings", account: "Accounts", profile: "Profile", admin: "Admin tools" };
+  const titles = { menu: "Settings", account: "Accounts", profile: "Profile", admin: "Admin tools", notifications: "Notifications" };
   const back = () => setView("menu");
   return (
     <Sheet title={titles[view] || "Settings"} subtitle={ctx.email} onClose={onClose} wide>
@@ -87,6 +88,7 @@ export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, p
           <h3 className="nz-section">Account</h3>
           <div className="nz-group">
             <button type="button" className="nz-row nz-row--link" onClick={() => setView("account")}><span className="nz-row__label">Sol-Ark accounts</span><span className="nz-row__value">{active ? active.label || active.sa_username : "None"}</span></button>
+            <button type="button" className="nz-row nz-row--link" onClick={() => setView("notifications")}><span className="nz-row__label">Notifications</span><span className="nz-row__value">Alerts, daily digest, push</span></button>
             <button type="button" className="nz-row nz-row--link" onClick={() => setView("profile")}><span className="nz-row__label">Profile</span><span className="nz-row__value">{(ctx.profile && ctx.profile.display_name) || ""}</span></button>
           </div>
           {isAdmin ? (
@@ -103,6 +105,7 @@ export function SettingsModal({ ctx, activeId, onSwitch, onChanged, onSignOut, p
         </>
       ) : null}
       {view === "account" ? <AccountView ctx={ctx} activeId={activeId} onSwitch={onSwitch} onChanged={onChanged} onBack={back} /> : null}
+      {view === "notifications" ? <NotificationsSettings plant={plant} onBack={back} /> : null}
       {view === "profile" ? <ProfileView ctx={ctx} onChanged={onChanged} onBack={back} /> : null}
       {view === "admin" && isAdmin ? <><Back onClick={back} /><AdminTools plant={plant} /></> : null}
     </Sheet>

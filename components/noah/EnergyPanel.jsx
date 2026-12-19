@@ -30,7 +30,7 @@ const hasEnergy = (rows) => rows.some((r) => ["pv", "micro", "load", "grid", "ex
 // Day always asks per inverter (all of them when nothing is narrowed) so the chart can stack one shade per inverter; the plant
 // series then only adds the micro inverter (AC-coupled solar). When Sol-Ark answers nothing per inverter, the whole plant is
 // shown with a note. Month goes per inverter only for a subset; Year is always the plant.
-export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {} }) {
+export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {}, hubLinked = false }) {
   const [dates, setDates] = useState({});
   const date = dates[kind] || dateFor(kind);
   const reqSns = sns && sns.length ? sns : kind === "day" && allSns.length ? allSns : null;
@@ -55,6 +55,12 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
     : null;
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
+  // Comm Hub (linked plants, Day only): hub SOC and the external charger estimate, joined on the 5 minute key.
+  const hubDay = useApi("hubday", { plantId, date }, { enabled: Boolean(plantId) && hubLinked && kind === "day", pollMs: date === dateFor("day") ? 120000 : 0 });
+  const hubRows = kind === "day" && hubDay.data && hubDay.data.linked && Array.isArray(hubDay.data.rows) ? hubDay.data.rows : null;
+  const hubBy = hubRows ? new Map(hubRows.map((r) => [r.t, r])) : null;
+  if (hubBy) series = series.map((r) => { const h = hubBy.get(tkey(r.t)); return h ? { ...r, hubSoc: h.hubSoc, extW: h.externalW } : r; });
+  const extKwh = hubRows && hubDay.data.totals && Number.isFinite(hubDay.data.totals.externalKwh) ? hubDay.data.totals.externalKwh : null;
   if (kind === "year") series = series.map((r) => (/^\d{1,2}$/.test(String(r.t)) ? { ...r, t: MONTHS[Number(r.t) - 1] || r.t } : r));
   const hasData = hasEnergy(series);
   const totals = kind === "day" ? totalsFromDay(series, data && data.unit) : data && data.totals;
@@ -70,7 +76,7 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
       ) : !error ? (
         <>
           {fallback ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Sol-Ark returned no {kind} history for the selected inverters, so this shows the whole plant.</span></p> : null}
-          <SummaryTiles totals={totals} estimated={kind === "day"} />
+          <SummaryTiles totals={totals} estimated={kind === "day"} extKwh={extKwh} />
           <section className="nz-card" aria-label={`${TITLES[kind]} chart`}>
             <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} perInv={perInvList} />
           </section>

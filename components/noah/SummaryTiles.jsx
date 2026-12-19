@@ -6,7 +6,7 @@ import { Kwh, Ring } from "./ui";
 // totals integrated from the day power series (estimated=true). pv already includes the micro inverter.
 export { totalsFromDay } from "@/lib/noah/totals";
 
-export function SummaryTiles({ totals, estimated = false }) {
+export function SummaryTiles({ totals, estimated = false, extKwh = null }) {
   const t = totals || {};
   const any = ["pv", "load", "grid", "export"].some((k) => isNum(t[k]) && t[k] > 0);
   const self = isNum(t.load) && t.load > 0 && isNum(t.grid) ? Math.max(0, Math.min(100, (1 - t.grid / t.load) * 100)) : null;
@@ -15,6 +15,7 @@ export function SummaryTiles({ totals, estimated = false }) {
   const extra = [
     ...(showBatt ? [{ label: "Battery charged", v: t.charge, color: SERIES.BATTERY }, { label: "Battery discharged", v: t.discharge, color: SERIES.BATTERY }] : []),
     ...(micro ? [{ label: "Micro inverter", v: micro, color: SERIES.MICRO }] : []),
+    ...(isNum(extKwh) ? [{ label: "External charging", v: extKwh, color: SERIES.EXT }] : []),
   ];
   const tiles = [
     { label: "Produced", v: t.pv, color: SERIES.SOLAR },
@@ -37,7 +38,7 @@ export function SummaryTiles({ totals, estimated = false }) {
         </li>
       </ul>
       {extra.length ? (
-        <ul className="nz-tiles" style={{ marginTop: 8, gridTemplateColumns: `repeat(${extra.length}, minmax(0, 1fr))` }}>
+        <ul className="nz-tiles" style={{ marginTop: 8, gridTemplateColumns: `repeat(${extra.length > 3 ? 2 : extra.length}, minmax(0, 1fr))` }}>
           {extra.map((x) => (
             <li key={x.label} className="nz-tile">
               <span className="nz-caption nz-muted"><i className="nz-key" style={{ "--nz-key": x.color }} />{x.label}</span>
@@ -47,6 +48,7 @@ export function SummaryTiles({ totals, estimated = false }) {
         </ul>
       ) : null}
       {micro ? <p className="nz-caption nz-muted" style={{ marginTop: 6 }}>Produced includes the micro inverter (AC-coupled solar).</p> : null}
+      {isNum(extKwh) ? <p className="nz-caption nz-muted" style={{ marginTop: 6 }}>External charging is an estimate: Comm Hub battery power minus what the inverters report.</p> : null}
       {estimated && any ? <p className="nz-caption nz-muted" style={{ marginTop: 6 }}>Day totals are estimated from the power curve.</p> : null}
     </section>
   );

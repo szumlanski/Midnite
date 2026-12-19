@@ -3,6 +3,7 @@ import { noahApi } from "@/lib/noah/api";
 import { downloadJson } from "@/lib/noah/format";
 import { Field } from "./ui";
 import { Icon } from "./Icon";
+import { HubLinkCard } from "./HubLinkCard";
 import { toast } from "./Alerts";
 
 const MAX_SHOWN = 20000;
@@ -87,6 +88,7 @@ export function AdminTools({ plant }) {
 
   return (
     <div className="nz-stack">
+      <HubLinkCard plant={plant} />
       <section>
         <h3 className="nz-section">Diagnostics</h3>
         <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>

@@ -1,5 +1,7 @@
-import { avg, isNum, sum } from "@/lib/noah/format";
-import { Amps, Celsius, EmptyState, Kwh, Power, Ring, Volts } from "./ui";
+import { avg, fmtAgo, isNum, sum } from "@/lib/noah/format";
+import { hubUsable, timeToLimit } from "@/lib/noah/hubmath";
+import { Icon } from "./Icon";
+import { Amps, Celsius, EmptyState, Kwh, Num, Power, Ring, Volts } from "./ui";
 
 // Aggregates battery blocks from every inverter in `inverters`; falls back to flow.soc.
 export function summarizeBattery(inverters, flow) {
@@ -22,8 +24,16 @@ function Row({ label, children }) {
   return <li className="nz-row"><span className="nz-row__label">{label}</span><span className="nz-row__value nz-row__value--strong">{children}</span></li>;
 }
 
-export function BatteryCard({ inverters, flow }) {
-  const b = summarizeBattery(inverters, flow);
+const fmtHours = (h) => { const m = Math.round(h * 60); if (m < 60) return `${m} min`; const hh = Math.floor(m / 60), mm = m % 60; return hh >= 24 ? `${Math.floor(hh / 24)} d ${hh % 24} h` : `${hh} h ${mm} min`; };
+const fmtAh = (v) => (isNum(v) ? Math.round(v).toLocaleString() : "n/a");
+
+// hub = the hubstate object (linked plants only). A fresh hub replaces the inverter SOC, volts, current and power (the inverters
+// cannot see the external chargers or the true pack SOC); the inverter value stays visible, muted. A stale hub falls back with a note.
+export function BatteryCard({ inverters, flow, hub }) {
+  const b0 = summarizeBattery(inverters, flow);
+  const useHub = hubUsable(hub);
+  const hubOffline = Boolean(hub && hub.linked && !useHub);
+  const b = b0 || (useHub ? {} : null);
   if (!b) {
     return (
       <section className="nz-card" aria-label="Battery">
@@ -32,21 +42,41 @@ export function BatteryCard({ inverters, flow }) {
       </section>
     );
   }
-  const soc = isNum(b.soc) ? Math.max(0, Math.min(100, b.soc)) : null;
-  const state = !isNum(b.power) ? "Charge" : b.power > 20 ? "Discharging" : b.power < -20 ? "Charging" : "Idle";
+  const invSoc = isNum(b.soc) ? Math.max(0, Math.min(100, b.soc)) : null;
+  const soc = useHub ? Math.max(0, Math.min(100, hub.soc)) : invSoc;
+  const power = useHub ? -hub.powerW : b.power; // + = discharging, like Sol-Ark
+  const state = !isNum(power) ? "Charge" : power > 20 ? "Discharging" : power < -20 ? "Charging" : "Idle";
+  const diff = useHub && isNum(invSoc) ? Math.round(invSoc - soc) : null;
+  const eta = useHub ? timeToLimit(hub.remainingAh, hub.totalAh, hub.amps) : null;
+  const src = (t) => (useHub ? <> <span className="nz-src-inline">{t}</span></> : null);
+  const sfx = useHub ? " (inverters)" : "";
   return (
     <section className="nz-card" aria-label="Battery">
       <div className="nz-card__head"><h3 className="nz-card__title">Battery</h3></div>
+      {hubOffline ? (
+        <p className="nz-note nz-note--warn nz-hubnote" role="status"><Icon name="alert" size={18} /><span>Comm Hub offline{isNum(hub.ageSec) ? `, last reading ${fmtAgo(hub.ageSec)}` : ""}. Showing the inverter value.</span></p>
+      ) : null}
       <div className="nz-gauge nz-gauge--stack">
         <Ring value={soc} label={state} />
+        {useHub ? (
+          <div className="nz-gauge__src nz-caption nz-muted">
+            <p>Comm Hub</p>
+            {isNum(invSoc) ? <p>Inverters report {Math.round(invSoc)} %{Math.abs(diff) > 3 ? `, ${Math.abs(diff)} points ${diff > 0 ? "higher" : "lower"}` : ""}</p> : null}
+          </div>
+        ) : null}
         <ul className="nz-group">
-          <Row label="Voltage"><Volts v={b.voltage} /></Row>
-          <Row label="Current"><Amps v={b.current} /></Row>
-          <Row label="Power"><Power w={isNum(b.power) ? Math.abs(b.power) : null} /></Row>
-          <Row label="Temperature"><Celsius v={b.temp} /></Row>
-          <Row label="Charged today"><Kwh v={b.chargeToday} /></Row>
-          <Row label="Discharged today"><Kwh v={b.dischargeToday} /></Row>
+          <Row label={<>Voltage{src("Comm Hub")}</>}><Volts v={useHub ? hub.volts : b.voltage} /></Row>
+          <Row label={<>Current{src("Comm Hub")}</>}><Amps v={useHub ? hub.amps : b.current} /></Row>
+          <Row label={<>Power{src("Comm Hub")}</>}><Power w={isNum(power) ? Math.abs(power) : null} /></Row>
+          {useHub ? <Row label="Capacity"><Num value={fmtAh(hub.remainingAh)} /> <span className="nz-muted">of {fmtAh(hub.totalAh)} Ah</span></Row> : null}
+          {useHub && isNum(hub.kwhRemaining) ? <Row label="Energy remaining"><Kwh v={hub.kwhRemaining} /></Row> : null}
+          {eta ? <Row label={eta.dir === "full" ? "Time to full" : "Time to empty"}>{fmtHours(eta.hours)}</Row> : null}
+          {useHub && isNum(hub.cellMinV) && isNum(hub.cellMaxV) ? <Row label="Cells">{hub.cellMinV.toFixed(3)} to {hub.cellMaxV.toFixed(3)} V<span className="nz-muted">{isNum(hub.cellDeltaMv) ? `, delta ${Math.round(hub.cellDeltaMv)} mV` : ""}</span></Row> : null}
+          <Row label={<>Temperature{src("Comm Hub")}</>}><Celsius v={useHub && isNum(hub.tempC) ? hub.tempC : b.temp} /></Row>
+          {b0 ? <Row label={`Charged today${sfx}`}><Kwh v={b.chargeToday} /></Row> : null}
+          {b0 ? <Row label={`Discharged today${sfx}`}><Kwh v={b.dischargeToday} /></Row> : null}
         </ul>
+        {useHub && hub.warnings && hub.warnings.length ? <p className="nz-note nz-note--warn nz-hubnote" role="status"><Icon name="alert" size={18} /><span>{hub.warnings.join(", ")}</span></p> : null}
       </div>
     </section>
   );

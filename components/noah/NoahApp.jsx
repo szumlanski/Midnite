@@ -10,6 +10,7 @@ import { SettingsModal } from "./SettingsModal";
 import { AlertHost } from "./Alerts";
 import { ErrorNote, Skel } from "./ui";
 import { downloadAllData } from "./AdminTools";
+import { InstallHint } from "./InstallHint";
 
 const TAB_KEY = "noah_tab";
 const PLANT_KEY = "noah_plant";
@@ -134,6 +135,7 @@ export function NoahApp() {
       <a className="nz-skip" href="#main">Skip to content</a>
       {body}
       <AlertHost />
+      {session && ctx ? <InstallHint /> : null}
     </div>
   );
 }

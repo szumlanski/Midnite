@@ -9,7 +9,7 @@ const COLS = [
   { id: "status", label: "Status", get: (p) => ({ fault: 0, warning: 1, offline: 2, unknown: 3, online: 4 }[p._status]) },
   { id: "pv", label: "Solar now", num: true, get: (p) => p.live && p.live.pv },
   { id: "load", label: "Load", num: true, get: (p) => p.live && p.live.load },
-  { id: "soc", label: "Battery", num: true, get: (p) => p.live && p.live.soc },
+  { id: "soc", label: "Battery", num: true, get: (p) => (isNum(p.hubSoc) ? p.hubSoc : p.live && p.live.soc) },
   { id: "grid", label: "Grid", num: true, get: (p) => p.live && p.live.grid },
   { id: "today", label: "Today", num: true, get: (p) => p.etoday },
   { id: "alarms", label: "Alarms", num: true, get: (p) => p.alarms },
@@ -109,7 +109,7 @@ export function FleetView({ onOpen }) {
                           <td><StatusBadge status={p._status} /></td>
                           <td className="is-num">{l ? <Power w={l.pv} /> : NA}</td>
                           <td className="is-num">{l ? <Power w={l.load} /> : NA}</td>
-                          <td className="is-num">{l && isNum(l.soc) && l.soc > 0 ? <Pct v={l.soc} /> : NA}</td>
+                          <td className="is-num">{isNum(p.hubSoc) ? <><Pct v={p.hubSoc} /><span className="nz-hubtag" title="State of charge from the Comm Hub">hub</span></> : l && isNum(l.soc) && l.soc > 0 ? <Pct v={l.soc} /> : NA}</td>
                           <td className="is-num">{l && isNum(l.grid) ? <>{<Power w={Math.abs(l.grid)} />}{l.grid < -20 ? " out" : l.grid > 20 ? " in" : ""}</> : NA}</td>
                           <td className="is-num">{isNum(p.etoday) && p.etoday > 0 ? <Kwh v={p.etoday} /> : NA}</td>
                           <td className="is-num"><Alarms n={p.alarms} /></td>
@@ -133,7 +133,7 @@ export function FleetView({ onOpen }) {
                       </span>
                     </span>
                     <span className="nz-row__value nz-row__value--strong">{l ? <Power w={l.pv} /> : NA}</span>
-                    {l && isNum(l.soc) && l.soc > 0 ? <Ring small value={l.soc} /> : null}
+                    {isNum(p.hubSoc) ? <><span className="nz-hubtag" title="State of charge from the Comm Hub">hub</span><Ring small value={p.hubSoc} /></> : l && isNum(l.soc) && l.soc > 0 ? <Ring small value={l.soc} /> : null}
                   </button>
                 );
               })}
