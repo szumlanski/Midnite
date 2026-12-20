@@ -119,7 +119,7 @@ export function AdminTools({ plant }) {
             <>
               <p className="nz-small" style={{ marginTop: 10 }}>{live.saved ? "Saved. Tell Claude." : "Not saved."}</p>
               <ul className="nz-group" aria-label="Key numbers">
-                {[["Home", live.key.homeW], ["Solar", live.key.solarW], ["Inverter battery (+ discharging)", live.key.inverterBatteryW], ["Comm Hub bank (+ charging)", live.key.hubBankW], ["Balance residual", live.key.residualW]].map(([label, v]) => (
+                {[["Home", live.key.homeW], ["Solar", live.key.solarW], ["Inverter battery (+ discharging)", live.key.inverterBatteryW], ["Comm Hub pack current x V (partial, + charging)", live.key.hubBankW], ["Balance residual", live.key.residualW]].map(([label, v]) => (
                   <li key={label} className="nz-row"><span className="nz-row__label">{label}</span><span className="nz-row__value nz-num">{Number.isFinite(v) ? `${Math.round(v).toLocaleString()} W` : "n/a"}</span></li>
                 ))}
               </ul>

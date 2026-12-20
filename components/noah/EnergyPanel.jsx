@@ -60,12 +60,11 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
     : null;
 
   let series = (data && Array.isArray(data.series)) ? data.series : [];
-  // Comm Hub (linked plants, Day only): hub SOC and the external charger estimate, joined on the 5 minute key.
+  // Comm Hub (linked plants, Day only): hub SOC joined on the 5 minute key. Power stays the Sol-Ark series.
   const hubDay = useApi("hubday", { plantId, date }, { enabled: Boolean(plantId) && !stringsView && hubLinked && kind === "day", pollMs: date === dateFor("day") ? 120000 : 0 });
   const hubRows = kind === "day" && hubDay.data && hubDay.data.linked && Array.isArray(hubDay.data.rows) ? hubDay.data.rows : null;
   const hubBy = hubRows ? new Map(hubRows.map((r) => [r.t, r])) : null;
-  if (hubBy) series = series.map((r) => { const h = hubBy.get(tkey(r.t)); return h ? { ...r, hubSoc: h.hubSoc, extW: h.externalW } : r; });
-  const extKwh = hubRows && hubDay.data.totals && Number.isFinite(hubDay.data.totals.externalKwh) ? hubDay.data.totals.externalKwh : null;
+  if (hubBy) series = series.map((r) => { const h = hubBy.get(tkey(r.t)); return h ? { ...r, hubSoc: h.hubSoc } : r; });
   if (kind === "year") series = series.map((r) => (/^\d{1,2}$/.test(String(r.t)) ? { ...r, t: MONTHS[Number(r.t) - 1] || r.t } : r));
   const hasData = hasEnergy(series);
   const totals = kind === "day" ? totalsFromDay(series, data && data.unit) : data && data.totals;
@@ -92,7 +91,7 @@ export function EnergyPanel({ plantId, kind, sns = null, allSns = [], labels = {
       ) : !error ? (
         <>
           {fallback ? <p className="nz-note nz-note--info"><Icon name="alert" size={18} /><span>Sol-Ark returned no {kind} history for the selected inverters, so this shows the whole plant.</span></p> : null}
-          <SummaryTiles totals={totals} estimated={kind === "day"} extKwh={extKwh} />
+          <SummaryTiles totals={totals} estimated={kind === "day"} />
           <section className="nz-card" aria-label={`${TITLES[kind]} chart`}>
             <EnergyChart kind={kind} series={series} unit={data && data.unit} strings={kind === "day" && data ? data.strings : null} perInv={perInvList} />
           </section>

@@ -8,8 +8,8 @@ import { resolveSite } from "@/lib/noah/siteclock";
 import { runSweep } from "@/lib/noah/sweep";
 import { buildCatalog } from "@/lib/noah/invday";
 import { loadCatalogRows, inverterEnergyFromDay, inverterParams, runParamScan, daysBetween, ymdAdd } from "@/lib/noah/invserver";
-import { loadHubState, loadHubRecon, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant } from "@/lib/noah/hub";
-import { externalChargeW, hubUsable, localParts } from "@/lib/noah/hubmath";
+import { loadHubState, loadHubRecon, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant, loadBankBalance, loadBankHourly } from "@/lib/noah/hub";
+import { localParts } from "@/lib/noah/hubmath";
 import { NOTIFY_ACTIONS, handleNotify } from "@/lib/noah/notify/actions";
 import { isShareId, enforceShareScope, claimShares, sharedAccounts, getShareContext, plantSerials, validEmail, normEmail, MAX_SHARES, VIEWER_ACTIONS } from "@/lib/noah/share";
 import { sendEmail, buildShareMessage } from "@/lib/noah/notify/deliver";
@@ -134,13 +134,21 @@ export default async function handler(req, res) {
     // Comm Hub reads. Allowed only when the caller's own linked Sol-Ark account lists the plant.
     //   hubstate {plantId} -> {linked, siteName, soc, socMin, socMax, volts, amps, powerW(+charging), remainingAh, totalAh, kwhRemaining, cellMinV, cellMaxV, cellDeltaMv, tempC, warnings, recordedAt, ageSec, stale}
     //   hubseries {plantId, date | from,to} -> {linked, tz, from, to, series:[{t, soc, volts, amps, powerW, n}]} (5 minute buckets, site time, max 7 days)
-    //   hubday {plantId, date} -> {linked, date, rows:[{t, hubSoc, hubChargeW, inverterBatteryW, externalW}], totals:{externalKwh, hubChargedKwh, hubDischargedKwh}}
-    if (action === "hubstate" || action === "hubseries" || action === "hubday") {
+    //   hubday {plantId, date} -> {linked, date, rows:[{t, hubSoc, hubChargeW(diagnostic), inverterBatteryW}], totals:{hubChargedKwh, hubDischargedKwh}}
+    //   bankbalance {plantId, windowMin: 30|60|180|720 (default 180)} -> {linked, windowMin, bankNetW, bankSeW, inverterNetW, unaccountedW (all + charging), dAh, bankKwh, inverterKwh,
+    //     unaccountedKwh, confidence:"ok"|"low: ..."|"none: ...", verdict:"balanced"|"charge"|"drain", hubCurrent:{meanW, meanBankBA, meanBankAA, packsFound, partialPct}}
+    //     Bank power = slope of the hub remaining Ah x pack V (the hub CURRENT undercounts); inverters = Sol-Ark plant Day Battery series (5 min, site clock).
+    //   bankbalance_hourly {plantId, date?} -> {linked, date, rows:[{hour, label, bankKwh, dAh, inverterKwh, unaccountedKwh, hubCurrentKwh, readings}], totals, note}
+    if (action === "hubstate" || action === "hubseries" || action === "hubday" || action === "bankbalance" || action === "bankbalance_hourly") {
       const plantId = String(body.plantId || "");
       if (!plantId) return res.status(400).json({ error: "plantId required" });
       if (!(await ownsPlant(acct, plantId, (a) => withClient(a, async (c) => normalizePlants(await c.plants()))))) return res.status(403).json({ error: "Not your plant" });
       if (action === "hubstate") return res.json(await loadHubState(sb, plantId));
       if (action === "hubseries") return res.json(await loadHubSeries(sb, plantId, { date: body.date, from: body.from, to: body.to }));
+      if (action === "bankbalance" || action === "bankbalance_hourly") {
+        const fetchDay = (d) => withClient(acct, async (c) => normalizeEnergy(await c.energy(plantId, "day", d), "day").series);
+        return res.json(action === "bankbalance" ? await loadBankBalance(sb, plantId, body.windowMin, fetchDay) : await loadBankHourly(sb, plantId, body.date, fetchDay));
+      }
       const date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || "")) ? String(body.date) : ymd();
       const plan = await settle(() => withClient(acct, async (c) => normalizeEnergy(await c.energy(plantId, "day", date), "day")));
       return res.json(await loadHubDay(sb, plantId, date, plan && plan.series));
@@ -191,10 +199,8 @@ export default async function handler(req, res) {
         if (sel) out.selection = { sns: sel.map((i) => i.sn), count: sel.length, of: allInvs.length };
         return out;
       });
-      // Comm Hub (null fields when unlinked). The external charger estimate needs the whole plant's battery power, so not for a subset.
-      const hub = await loadHubState(sb, id);
-      data.hub = hub;
-      if (hub.linked && hubUsable(hub) && !data.selection && data.flow) { const f = data.flow; data.flow = { ...f, external: externalChargeW({ hubW: hub.powerW, batteryW: f.battery, ageSec: hub.ageSec, pv: f.pv, micro: f.micro, grid: f.grid, gen: f.gen, load: f.load }) }; }
+      // Comm Hub (null fields when unlinked): SOC, remaining Ah and cells only. Power always stays the Sol-Ark inverter-side number.
+      data.hub = await loadHubState(sb, id);
       return res.json(data);
     }
     // faults {plantId, sn?, from?, to?, tzOffsetMin?} -> {site:{offsetMinutes,label,tz?,source:"iana"|"derived"|"fallback"}, now, active:[{id,sn,code:"F41",name,message,startedAt,time(local string),timeLocal,at(UTC ms),status,eventType,eventTypes,extra}],

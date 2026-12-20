@@ -53,7 +53,6 @@ export const SERIES = {
   GRID_EXPORT: "var(--nz-grid-export)",
   LOAD: "var(--nz-load)",
   GEN: "var(--nz-gen)",
-  EXT: "var(--nz-ext)", // external battery chargers (Comm Hub estimate), lime
   SOC: "var(--nz-battery)", // drawn dashed, so it never needs its own hue
 };
 
@@ -64,13 +63,12 @@ export const SERIES_TEXT = {
   GRID_IMPORT: "var(--nz-grid-import-text)",
   GRID_EXPORT: "var(--nz-grid-export-text)",
   LOAD: "var(--nz-load-text)",
-  EXT: "var(--nz-ext-text)",
 };
 
 // Raw hex for places CSS variables cannot reach (canvas, email, exports).
 export const SERIES_HEX = {
-  light: { SOLAR: "#F0A81C", MICRO: "#C97A00", BATTERY: "#1FA971", GRID_IMPORT: "#D64562", GRID_EXPORT: "#12A3B5", LOAD: "#2F6FE4", GEN: "#8C7A52", EXT: "#9ABF1B" },
-  dark: { SOLAR: "#F6B73C", MICRO: "#FFD36B", BATTERY: "#34C98A", GRID_IMPORT: "#F0627A", GRID_EXPORT: "#3CC8D6", LOAD: "#5B9BFF", GEN: "#B9A67C", EXT: "#C4E04A" },
+  light: { SOLAR: "#F0A81C", MICRO: "#C97A00", BATTERY: "#1FA971", GRID_IMPORT: "#D64562", GRID_EXPORT: "#12A3B5", LOAD: "#2F6FE4", GEN: "#8C7A52" },
+  dark: { SOLAR: "#F6B73C", MICRO: "#FFD36B", BATTERY: "#34C98A", GRID_IMPORT: "#F0627A", GRID_EXPORT: "#3CC8D6", LOAD: "#5B9BFF", GEN: "#B9A67C" },
 };
 
 // Six stable per-inverter shades (themed). Index by inverter position, never by sort order.

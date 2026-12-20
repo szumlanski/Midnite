@@ -38,8 +38,6 @@
   --nz-grid-export: #12A3B5;
   --nz-load: #2F6FE4;
   --nz-gen: #8C7A52;
-  --nz-ext: #9ABF1B;
-  --nz-ext-text: #587300;
   --nz-solar-text: #8A5A00;
   --nz-battery-text: #0F7548;
   --nz-grid-import-text: #B42C48;
@@ -106,7 +104,7 @@
     --nz-grid-import: #F0627A;
     --nz-grid-export: #3CC8D6;
     --nz-load: #5B9BFF;
-    --nz-gen: #B9A67C; --nz-ext: #C4E04A; --nz-ext-text: #C4E04A;
+    --nz-gen: #B9A67C;
     --nz-solar-text: #F6B73C;
     --nz-battery-text: #34C98A;
     --nz-grid-import-text: #F0627A;
@@ -151,7 +149,7 @@
   --nz-grid-import: #F0627A;
   --nz-grid-export: #3CC8D6;
   --nz-load: #5B9BFF;
-  --nz-gen: #B9A67C; --nz-ext: #C4E04A; --nz-ext-text: #C4E04A;
+  --nz-gen: #B9A67C;
   --nz-solar-text: #F6B73C;
   --nz-battery-text: #34C98A;
   --nz-grid-import-text: #F0627A;
@@ -542,6 +540,14 @@ body {
 .nz-hubnote { margin: 0; }
 .nz-flowline { margin: 8px 0 0; text-align: center; }
 .nz-src-inline { margin-left: 4px; font-size: var(--nz-fs-caption); font-weight: 400; color: var(--nz-muted); }
+
+/* Bank balance (SOC based) and the collapsed Comm Hub current diagnostic. Plain text only, no alarm colors. */
+.nz-bank { margin-top: 20px; display: flex; flex-direction: column; gap: 10px; }
+.nz-bank__h { margin: 0; }
+.nz-bank__verdict { margin: 0; font-size: var(--nz-fs-body); font-weight: 600; color: var(--nz-text); }
+.nz-hubdiag { margin-top: 16px; }
+.nz-hubdiag > summary { cursor: pointer; min-height: 28px; }
+.nz-hubdiag .nz-group { margin-top: 6px; }
 
 /* Noah Monitoring app layout. Builds on the tokens and primitives in noah.css. See DESIGN.md. */
 

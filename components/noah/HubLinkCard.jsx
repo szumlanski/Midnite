@@ -49,7 +49,7 @@ export function HubLinkCard({ plant }) {
         </>
       ) : (
         <>
-          <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>Use a FourScoped Comm Hub for the state of charge, pack current and external charger estimate of {plant.name}.</p>
+          <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>Use a FourScoped Comm Hub for the state of charge and the SOC based bank balance of {plant.name}.</p>
           <Field label="Comm Hub site" id="hub-site">
             <select id="hub-site" className="nz-input" value={pick} onChange={(e) => setPick(e.target.value)} disabled={st.loading || busy}>
               <option value="">{st.loading ? "Loading" : st.sites.length ? "Choose a site" : "No Comm Hub sites found"}</option>

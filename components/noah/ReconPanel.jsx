@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApi, useNow } from "@/lib/noah/hooks";
-import { downloadJson } from "@/lib/noah/format";
-import { flatten, fieldRows, DAY_IDS, DAY_ID_NAMES, GAP_W } from "@/lib/noah/recon";
+import { downloadJson, isNum } from "@/lib/noah/format";
+import { flatten, fieldRows, bankLines, DAY_IDS, DAY_ID_NAMES, GAP_W } from "@/lib/noah/recon";
+import { ymdAdd } from "@/lib/noah/hubmath";
+import { Skel, Tabs } from "./ui";
 import { Icon } from "./Icon";
-import { Skel } from "./ui";
 import { toast } from "./Alerts";
 
 // Raw reconciliation (admin debug). Every raw number from one coherent fetch plus every derived balance. Nothing is fixed or hidden.
@@ -139,8 +140,8 @@ function Recon({ lines }) {
           {lines.map((l) => (
             <tr key={l.id} className={l.gap ? "nz-recon__gaprow" : ""}>
               <th scope="row">{l.id}<span className="nz-recon__sub"> {l.title}</span></th>
-              <td className="nz-num">{cell(w(l.value))}</td>
-              <td className="nz-num">{l.residual == null ? MISSING : <>{w(l.residual)}{l.gap ? <b className="nz-recon__gap"> gap</b> : null}</>}</td>
+              <td className="nz-num">{l.textOnly ? null : cell(w(l.value))}</td>
+              <td className="nz-num">{l.textOnly ? null : l.residual == null ? MISSING : <>{w(l.residual)}{l.gap ? <b className="nz-recon__gap"> gap</b> : null}</>}</td>
               <td className="nz-recon__formula">
                 {l.formula}
                 {l.a !== undefined || l.b !== undefined ? <span className="nz-recon__sub"> A = {cell(w(l.a))}, B = {cell(w(l.b))}</span> : null}
@@ -168,6 +169,72 @@ function R7({ rows }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+const BANK_WINDOWS = [{ id: "30", label: "30 min" }, { id: "60", label: "1 h" }, { id: "180", label: "3 h" }, { id: "720", label: "12 h" }];
+const kwh2 = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${v.toFixed(2)}` : null);
+
+// SOC based bank balance: R8 and R9 for the chosen window plus the hourly table of the last 24 h (bank kWh from remaining Ah, which moves in 24 Ah steps).
+function BankSection({ plantId }) {
+  const [win, setWin] = useState("60");
+  const bank = useApi("bankbalance", { plantId, windowMin: Number(win) }, { pollMs: 60000 });
+  const today = useApi("bankbalance_hourly", { plantId }, { pollMs: 300000 });
+  const todayDate = today.data && today.data.linked ? today.data.date : null;
+  const yday = useApi("bankbalance_hourly", { plantId, date: todayDate ? ymdAdd(todayDate, -1) : null }, { enabled: Boolean(todayDate) });
+  const lines = bank.data && bank.data.linked ? bankLines(bank.data) : [];
+  const t = today.data && today.data.linked ? today.data : null, y = yday.data && yday.data.linked ? yday.data : null;
+  const rows = [...(y ? y.rows.map((r) => ({ ...r, date: y.date })) : []), ...(t ? t.rows.map((r) => ({ ...r, date: t.date })) : [])].slice(-24);
+  const sum = (k) => { const v = rows.map((r) => r[k]).filter(isNum); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
+  const unlinked = (bank.data && bank.data.linked === false) || (today.data && today.data.linked === false);
+  return (
+    <Section title="Bank balance from SOC" hint="Bank power = slope of the Comm Hub remaining Ah times pack V. Plus is charging the bank. The hub pack current undercounts at low current, so it is shown only for comparison.">
+      {unlinked ? <p className="nz-small nz-muted">Comm Hub: not linked for this plant.</p> : (
+        <>
+          <Tabs className="nz-tabs--block" label="Bank balance window" value={win} onChange={setWin} tabs={BANK_WINDOWS} />
+          {bank.error ? <p className="nz-formerr" role="alert">{bank.error.message || "Bank balance failed"}</p> : null}
+          {lines.length ? (
+            <div className="nz-recon__scroll">
+              <table className="nz-recon__t nz-recon__t--wide" aria-label="Bank balance lines R8 and R9">
+                <thead><tr><th scope="col">Line</th><th scope="col">Value</th><th scope="col">Residual</th><th scope="col">Formula</th></tr></thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.id}>
+                      <th scope="row">{l.id}<span className="nz-recon__sub"> {l.title}</span></th>
+                      <td className="nz-num">{l.textOnly ? null : cell(w(l.value))}</td>
+                      <td className="nz-num">{l.textOnly ? null : l.residual == null ? MISSING : w(l.residual)}</td>
+                      <td className="nz-recon__formula">{l.formula}
+                        {!l.textOnly ? <span className="nz-recon__sub"> Sol-Ark inverters = {cell(w(l.a))}, hub current = {cell(w(l.b))}</span> : null}
+                        {l.note ? <span className="nz-recon__warn"> {l.note}</span> : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : bank.loading ? null : <p className="nz-small nz-muted">No bank balance for this window yet.</p>}
+          <h5 className="nz-recon__h2">Hourly, last 24 h (site time, kWh, plus = charging)</h5>
+          <div className="nz-recon__scroll">
+            <table className="nz-recon__t nz-recon__t--wide" aria-label="Hourly bank balance">
+              <thead><tr><th scope="col">Hour</th><th scope="col">Bank (SOC)</th><th scope="col">Change Ah</th><th scope="col">Sol-Ark</th><th scope="col">Unaccounted</th><th scope="col">Hub current</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={`${r.date}-${r.hour}`}>
+                    <th scope="row">{r.date.slice(5)} {r.label}</th>
+                    <td className="nz-num">{cell(kwh2(r.bankKwh))}</td><td className="nz-num">{cell(isNum(r.dAh) ? (r.dAh > 0 ? "+" : "") + Math.round(r.dAh) : null)}</td>
+                    <td className="nz-num">{cell(kwh2(r.inverterKwh))}</td><td className="nz-num">{cell(kwh2(r.unaccountedKwh))}</td><td className="nz-num">{cell(kwh2(r.hubCurrentKwh))}</td>
+                  </tr>
+                ))}
+                {rows.length ? (
+                  <tr className="nz-recon__grp"><th scope="row">Total</th><td className="nz-num">{cell(kwh2(sum("bankKwh")))}</td><td className="nz-num">{cell(isNum(sum("dAh")) ? Math.round(sum("dAh")) : null)}</td><td className="nz-num">{cell(kwh2(sum("inverterKwh")))}</td><td className="nz-num">{cell(kwh2(sum("unaccountedKwh")))}</td><td className="nz-num">{cell(kwh2(sum("hubCurrentKwh")))}</td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <p className="nz-caption nz-muted">{(t && t.note) || "Bank kWh comes from remaining Ah, which moves in steps of about 24 Ah (about 1.3 kWh), so single hours are coarse."}</p>
+        </>
+      )}
+    </Section>
   );
 }
 
@@ -229,13 +296,14 @@ export function ReconPanel({ plantId }) {
                 {recon.inverters.length ? <PerInverter invs={recon.inverters} /> : <p className="nz-small nz-muted">No inverters returned.</p>}
               </Section>
               <Section title="Comm Hub"><HubSection hub={recon.hub} /></Section>
+              <BankSection plantId={plantId} />
               <Section title="Reconciliation" hint={`Residuals over ${GAP_W} W are labelled gap. Sums are plain additions of the raw numbers.`}>
                 <KV label="Computed sums" rows={[
                   ["sumPvInput", recon.computed.sumPvInput], ["sumPvInput.pac only", recon.computed.sumPvInputPac], ["sum of string ppv", recon.computed.sumPvStrings],
                   ["sumOutputPac", recon.computed.sumOutputPac], ["sumLoadTotalPower", recon.computed.sumLoadTotalPower], ["sumLoadLegs (vip power)", recon.computed.sumLoadLegs],
                   ["sumGridPac", recon.computed.sumGridPac], ["sumGenPac", recon.computed.sumGenPac],
                   ["sumBatteryPower (as received, + discharging)", recon.computed.sumBatteryPower], ["sumBatteryCurrent", recon.computed.sumBatteryCurrent],
-                  ["hubChargeW (+ charging)", recon.computed.hubChargeW], ["hubChargeW, 60 s mean", recon.computed.hubChargeW60s], ["hub in Noah sign (-hubChargeW)", recon.computed.hubNoahSign],
+                  ["Comm Hub pack current x V (partial, + charging)", recon.computed.hubChargeW], ["same, 60 s mean", recon.computed.hubChargeW60s], ["same in Noah sign (partial)", recon.computed.hubNoahSign],
                 ]} />
                 <Recon lines={recon.reconciliation} />
                 <R7 rows={recon.perInverter} />
