@@ -10,6 +10,7 @@ import { SettingsModal } from "./SettingsModal";
 import { AlertHost } from "./Alerts";
 import { ErrorNote, Skel } from "./ui";
 import { downloadAllData } from "./AdminTools";
+import { openRecon } from "./ReconPanel";
 import { InstallHint } from "./InstallHint";
 import { ShareSheet } from "./Sharing";
 import { StringLabelsProvider } from "./stringlabels";
@@ -88,7 +89,7 @@ export function NoahApp() {
   const viewer = isShareId(activeId);
   const isAdmin = Boolean(ctx && ctx.role === "admin") && !viewer;
   const menuItems = useMemo(
-    () => (plant ? [...(viewer ? [] : [{ label: "Share this plant", onSelect: () => setSharing(true) }]), ...(isAdmin ? [{ label: "Download all data", onSelect: () => downloadAllData(plant) }] : [])] : []),
+    () => (plant ? [...(viewer ? [] : [{ label: "Share this plant", onSelect: () => setSharing(true) }]), ...(isAdmin ? [{ label: "Raw reconciliation", onSelect: () => { pickTab("live"); openRecon(); } }, { label: "Download all data", onSelect: () => downloadAllData(plant) }] : [])] : []),
     [isAdmin, viewer, plant],
   );
 

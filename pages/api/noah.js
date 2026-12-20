@@ -8,8 +8,8 @@ import { resolveSite } from "@/lib/noah/siteclock";
 import { runSweep } from "@/lib/noah/sweep";
 import { buildCatalog } from "@/lib/noah/invday";
 import { loadCatalogRows, inverterEnergyFromDay, inverterParams, runParamScan, daysBetween, ymdAdd } from "@/lib/noah/invserver";
-import { loadHubState, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant } from "@/lib/noah/hub";
-import { externalChargeW, hubUsable } from "@/lib/noah/hubmath";
+import { loadHubState, loadHubRecon, loadHubSeries, loadHubDay, loadHubSocs, listHubSites, setHubLink, ownsPlant } from "@/lib/noah/hub";
+import { externalChargeW, hubUsable, localParts } from "@/lib/noah/hubmath";
 import { NOTIFY_ACTIONS, handleNotify } from "@/lib/noah/notify/actions";
 import { isShareId, enforceShareScope, claimShares, sharedAccounts, getShareContext, plantSerials, validEmail, normEmail, MAX_SHARES, VIEWER_ACTIONS } from "@/lib/noah/share";
 import { sendEmail, buildShareMessage } from "@/lib/noah/notify/deliver";
@@ -19,6 +19,14 @@ import { buildFaults, countFromList, normalizeFaultList, buildCompare, buildInve
 export const config = { maxDuration: 60 };
 
 const ymd = (d = new Date()) => d.toISOString().slice(0, 10);
+
+// One coherent live capture: the hub state, hub rows and every Sol-Ark request are started together. Day date = the plant's local date when the hub knows its zone.
+async function liveCaptureWith(c, sb, plantId) {
+  const hubP = loadHubState(sb, plantId), reconP = loadHubRecon(sb, plantId);
+  const dateP = hubP.then((h) => { try { return h && h.timezone ? localParts(Date.now(), h.timezone).date : ymd(); } catch { return ymd(); } });
+  return captureLiveCheck(c, plantId, hubP, { hubRecon: reconP, dateYmd: dateP });
+}
+const liveCapture = (acct, sb, plantId) => withClient(acct, (c) => liveCaptureWith(c, sb, plantId));
 // Keep a raw answer small enough for the diagnostics row (never holds tokens: it is the API body only).
 const clipJson = (o, max = 12000) => { if (o == null) return null; const t = JSON.stringify(o); return t.length <= max ? o : { truncated: t.slice(0, max - 1000) }; };
 const settle = async (fn) => { try { return await fn(); } catch { return null; } };
@@ -309,21 +317,26 @@ export default async function handler(req, res) {
       const d = await withClient(acct, (c) => c.inverterSettings(String(body.sn)));
       return res.json({ sn: body.sn, settings: d });
     }
-    // livecheck {plantId} (admin) -> {id, key:{homeW, solarW, inverterBatteryW, hubBankW, residualW}, payload}
-    //   Plant flow raw fields, each inverter's normalized blocks, the Comm Hub reading, the balance residual and the gate result in one response. Saved as "livecheck".
+    // livecheck {plantId, save?:false} (admin) -> {id, key:{homeW, solarW, inverterBatteryW, hubBankW, residualW}, payload}
+    //   Plant flow raw fields, each inverter's normalized blocks, the Comm Hub reading, the balance residual and the gate result in one response.
+    //   payload.recon = the raw reconciliation (lib/noah/recon.js): every raw block un-normalized from ONE coherent fetch, Day-endpoint latest samples, hub rows, R1..R7.
+    //   Saved as "livecheck" unless save:false (the Live tab panel polls with save:false and writes nothing).
     if (action === "livecheck") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });
       const plantId = String(body.plantId || "");
       if (!plantId) return res.status(400).json({ error: "plantId required" });
-      const hub = await loadHubState(sb, plantId);
-      const payload = await withClient(acct, (c) => captureLiveCheck(c, plantId, hub));
-      const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: "livecheck", payload }).select("id").single();
-      return res.json({ id: data?.id, key: payload.key, payload });
+      const payload = await liveCapture(acct, sb, plantId);
+      let id = null;
+      if (body.save !== false) {
+        const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: "livecheck", payload }).select("id").single();
+        id = data?.id || null;
+      }
+      return res.json({ id, saved: id != null, key: payload.key, payload });
     }
     if (action === "diagnostics") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });
-      const hub = await loadHubState(sb, String(body.plantId));
-      const payload = await withClient(acct, async (c) => ({ ...(await captureDiagnostics(c, String(body.plantId), ymd())), live: await captureLiveCheck(c, String(body.plantId), hub) }));
+      const pid = String(body.plantId);
+      const payload = await withClient(acct, async (c) => ({ ...(await captureDiagnostics(c, pid, ymd())), live: await liveCaptureWith(c, sb, pid) }));
       const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: body.siteName || null, payload }).select("id").single();
       return res.json({ id: data?.id, payload });
     }

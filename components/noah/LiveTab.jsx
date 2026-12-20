@@ -5,6 +5,7 @@ import { externalChargeW, extAgree, bankLine, homeDisagrees, hubUsable, GATE_NOT
 import { FlowDiagram } from "./FlowDiagram";
 import { BatteryCard } from "./BatteryCard";
 import { EmptyState, ErrorNote, Skel } from "./ui";
+import { ReconPanel } from "./ReconPanel";
 
 function LiveChip({ at, error }) {
   const now = useNow(1000);
@@ -16,7 +17,7 @@ function LiveChip({ at, error }) {
 
 // plantData = the "plant" action result (inverters + flow; with a selection it is already filtered and summed).
 // The 10 s plant-wide `flow` poll only runs when every inverter is selected.
-export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry, subset = false }) {
+export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry, subset = false, isAdmin = false }) {
   const live = useApi("flow", { plantId }, { pollMs: 10000, enabled: Boolean(plantId) && !subset });
   const flow = (!subset && live.data && live.data.flow) || (plantData && plantData.flow) || null;
   const inverters = (plantData && plantData.inverters) || [];
@@ -38,10 +39,11 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
       </div>
     );
   }
+  const recon = isAdmin ? <ReconPanel plantId={plantId} /> : null;
   if (!flow && (live.error || plantError)) {
-    return <ErrorNote error={live.error || plantError} onRetry={() => { live.refresh(); onRetry?.(); }} />;
+    return <><ErrorNote error={live.error || plantError} onRetry={() => { live.refresh(); onRetry?.(); }} />{recon}</>;
   }
-  if (!flow) return <section className="nz-card"><EmptyState icon="signal" title="No data from Sol-Ark for this">Sol-Ark has not reported live power for this plant yet.</EmptyState></section>;
+  if (!flow) return <><section className="nz-card"><EmptyState icon="signal" title="No data from Sol-Ark for this">Sol-Ark has not reported live power for this plant yet.</EmptyState></section>{recon}</>;
 
   // The battery node shows the NET bank flow from the hub. External chargers = hub net - inverters, but only when the inverter side balances
   // (see inverterConsistency in lib/noah/hubmath.js); otherwise no estimate and a calm note.
@@ -60,6 +62,7 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
   }
 
   return (
+    <>
     <div className="nz-livegrid">
       <section className="nz-card" aria-label="Power flow">
         <div className="nz-card__head">
@@ -73,5 +76,7 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
       </section>
       <BatteryCard inverters={inverters} flow={flow} hub={hub} line={line} note={note} />
     </div>
+    {recon}
+    </>
   );
 }

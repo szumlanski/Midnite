@@ -61,7 +61,7 @@ export function SiteView({ plant, tab, onTab, onFaultCount, isAdmin = false, vie
         ) : null}
         {tab === "explorer" ? <InverterSelector single inverters={invs} loading={listApi.loading} value={exSn} onPick={setExplorerSn} /> : null}
 
-        {tab === "live" ? <LiveTab plantId={pid} subset={Boolean(subset)} plantData={livePlant.data} plantLoading={livePlant.loading} plantError={livePlant.error} onRetry={livePlant.refresh} /> : null}
+        {tab === "live" ? <LiveTab plantId={pid} isAdmin={isAdmin && !viewer} subset={Boolean(subset)} plantData={livePlant.data} plantLoading={livePlant.loading} plantError={livePlant.error} onRetry={livePlant.refresh} /> : null}
         {tab === "inverters" ? (
           <>
             <ErrorNote error={listApi.error} onRetry={listApi.refresh} />

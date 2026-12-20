@@ -909,3 +909,25 @@ select.nz-input { appearance: none; padding-right: 32px; background-image: linea
   .nz-strings__table th { white-space: nowrap; }
 }
 .nz-strings__table td:first-child { white-space: normal; }
+
+/* Raw reconciliation (admin debug, ReconPanel.jsx). Dense, tabular, first column sticky inside a sideways scroller. */
+.nz-recon__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.nz-recon__sec { margin-top: 18px; }
+.nz-recon__h { margin: 0 0 6px; font-size: var(--nz-fs-h3); font-weight: 600; }
+.nz-recon__h2 { margin: 14px 0 6px; font-size: var(--nz-fs-small); font-weight: 600; color: var(--nz-muted); }
+.nz-recon__hint { margin: 0 0 8px; }
+.nz-recon__scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--nz-r-md); background: var(--nz-bg); max-width: 100%; }
+.nz-recon__t { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--nz-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.nz-recon__t th, .nz-recon__t td { padding: 6px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--nz-border); white-space: nowrap; }
+.nz-recon__t thead th { position: sticky; top: 0; background: var(--nz-bg); font-family: var(--nz-font); font-size: var(--nz-fs-caption); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--nz-muted); z-index: 2; }
+.nz-recon__t tbody th { position: sticky; left: 0; background: var(--nz-bg); font-weight: 500; z-index: 1; border-right: 1px solid var(--nz-border); max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
+.nz-recon__t thead th:first-child { left: 0; z-index: 3; }
+.nz-recon__t--wide td { min-width: 96px; }
+.nz-recon__grp th { background: var(--nz-fill) !important; font-family: var(--nz-font); font-size: var(--nz-fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--nz-muted); position: static !important; max-width: none !important; }
+.nz-recon__formula { white-space: normal !important; min-width: 460px; font-family: var(--nz-font); font-size: 12px; color: var(--nz-muted); }
+.nz-recon__sub { color: var(--nz-muted); font-weight: 400; font-family: var(--nz-font); font-size: 11px; }
+.nz-recon__miss { color: var(--nz-muted); font-style: italic; }
+.nz-recon__bad { color: var(--nz-danger); }
+.nz-recon__warn { color: var(--nz-warn); font-weight: 600; }
+.nz-recon__gap { color: var(--nz-danger); font-family: var(--nz-font); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.nz-recon__t .nz-recon__gaprow td, .nz-recon__t .nz-recon__gaprow th { background: color-mix(in srgb, var(--nz-danger) 8%, var(--nz-bg)); }
