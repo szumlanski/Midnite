@@ -29,7 +29,7 @@ const fmtAh = (v) => (isNum(v) ? Math.round(v).toLocaleString() : "n/a");
 
 // hub = the hubstate object (linked plants only). A fresh hub replaces the inverter SOC, volts, current and power (the inverters
 // cannot see the external chargers or the true pack SOC); the inverter value stays visible, muted. A stale hub falls back with a note.
-export function BatteryCard({ inverters, flow, hub }) {
+export function BatteryCard({ inverters, flow, hub, line = null, note = null }) {
   const b0 = summarizeBattery(inverters, flow);
   const useHub = hubUsable(hub);
   const hubOffline = Boolean(hub && hub.linked && !useHub);
@@ -67,7 +67,7 @@ export function BatteryCard({ inverters, flow, hub }) {
         <ul className="nz-group">
           <Row label={<>Voltage{src("Comm Hub")}</>}><Volts v={useHub ? hub.volts : b.voltage} /></Row>
           <Row label={<>Current{src("Comm Hub")}</>}><Amps v={useHub ? hub.amps : b.current} /></Row>
-          <Row label={<>Power{src("Comm Hub")}</>}><Power w={isNum(power) ? Math.abs(power) : null} /></Row>
+          <Row label={<>{useHub ? "Net bank power" : "Power"}{src("Comm Hub")}</>}><Power w={isNum(power) ? Math.abs(power) : null} /></Row>
           {useHub ? <Row label="Capacity"><Num value={fmtAh(hub.remainingAh)} /> <span className="nz-muted">of {fmtAh(hub.totalAh)} Ah</span></Row> : null}
           {useHub && isNum(hub.kwhRemaining) ? <Row label="Energy remaining"><Kwh v={hub.kwhRemaining} /></Row> : null}
           {eta ? <Row label={eta.dir === "full" ? "Time to full" : "Time to empty"}>{fmtHours(eta.hours)}</Row> : null}
@@ -76,6 +76,8 @@ export function BatteryCard({ inverters, flow, hub }) {
           {b0 ? <Row label={`Charged today${sfx}`}><Kwh v={b.chargeToday} /></Row> : null}
           {b0 ? <Row label={`Discharged today${sfx}`}><Kwh v={b.dischargeToday} /></Row> : null}
         </ul>
+        {line ? <p className="nz-caption nz-muted nz-hubnote">{line}</p> : null}
+        {note ? <p className="nz-caption nz-muted nz-hubnote" role="status">{note}</p> : null}
         {useHub && hub.warnings && hub.warnings.length ? <p className="nz-note nz-note--warn nz-hubnote" role="status"><Icon name="alert" size={18} /><span>{hub.warnings.join(", ")}</span></p> : null}
       </div>
     </section>

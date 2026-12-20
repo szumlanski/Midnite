@@ -1,6 +1,7 @@
+import { useRef } from "react";
 import { useApi, useNow } from "@/lib/noah/hooks";
 import { fmtAgo, isNum } from "@/lib/noah/format";
-import { externalChargeW, hubUsable } from "@/lib/noah/hubmath";
+import { externalChargeW, extAgree, bankLine, homeDisagrees, hubUsable, GATE_NOTE } from "@/lib/noah/hubmath";
 import { FlowDiagram } from "./FlowDiagram";
 import { BatteryCard } from "./BatteryCard";
 import { EmptyState, ErrorNote, Skel } from "./ui";
@@ -27,6 +28,7 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
   const hubApi = useApi("hubstate", { plantId }, { pollMs: 15000, enabled: Boolean(plantId) && linked });
   const hub = (hubApi.data && hubApi.data.linked ? hubApi.data : null) || (plantData && plantData.hub) || null;
   const useHub = hubUsable(hub);
+  const extRef = useRef({ key: null, w: null, prevW: null }); // persistence: the estimate shows only after two consecutive polls agree
 
   if (!flow && (live.loading || plantLoading)) {
     return (
@@ -41,10 +43,20 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
   }
   if (!flow) return <section className="nz-card"><EmptyState icon="signal" title="No data from Sol-Ark for this">Sol-Ark has not reported live power for this plant yet.</EmptyState></section>;
 
-  let shown = flow;
+  // The battery node shows the NET bank flow from the hub. External chargers = hub net - inverters, but only when the inverter side balances
+  // (see inverterConsistency in lib/noah/hubmath.js); otherwise no estimate and a calm note.
+  let shown = flow, line = null, note = null;
   if (useHub && !subset) {
-    const ext = externalChargeW({ hubW: hub.powerW, batteryW: flow.battery, ageSec: hub.ageSec });
-    shown = { ...flow, battery: -hub.powerW, soc: hub.soc, batSource: "hub", extW: isNum(ext.w) ? ext.w : null, extLow: ext.confidence === "low" };
+    const ext = externalChargeW({ hubW: hub.powerW, batteryW: flow.battery, ageSec: hub.ageSec, pv: flow.pv, micro: flow.micro, grid: flow.grid, gen: flow.gen, load: flow.load });
+    const key = `${at}|${hub.recordedAt}`, r = extRef.current;
+    if (r.key !== key) { r.prevW = r.w; r.w = isNum(ext.w) ? ext.w : null; r.key = key; }
+    const confirmed = isNum(ext.w) && extAgree(r.prevW, r.w);
+    const extW = confirmed ? ext.w : null;
+    const gateFail = ext.reason === "inverter-inconsistent";
+    const homeOff = !(isNum(extW) && extW >= 200) && homeDisagrees({ load: flow.load, pv: flow.pv, grid: flow.grid, gen: flow.gen, hubW: hub.powerW });
+    if (confirmed && ext.confidence === "high" && ext.w >= 200) line = bankLine({ invBatteryW: flow.battery, extW: ext.w, hubW: hub.powerW });
+    if (gateFail || homeOff) note = GATE_NOTE;
+    shown = { ...flow, battery: -hub.powerW, soc: hub.soc, batSource: "hub", extW, extLow: ext.confidence === "low", homeNote: Boolean(note) };
   }
 
   return (
@@ -55,9 +67,11 @@ export function LiveTab({ plantId, plantData, plantLoading, plantError, onRetry,
           <LiveChip at={at} error={err} />
         </div>
         <FlowDiagram flow={shown} count={inverters.length} />
+        {line ? <p className="nz-caption nz-muted nz-flowline">{line}</p> : null}
+        {note ? <p className="nz-caption nz-muted nz-flowline" role="status">{note}</p> : null}
         {err ? <p className="nz-caption nz-muted">Live refresh failed, showing the last reading.</p> : null}
       </section>
-      <BatteryCard inverters={inverters} flow={flow} hub={hub} />
+      <BatteryCard inverters={inverters} flow={flow} hub={hub} line={line} note={note} />
     </div>
   );
 }

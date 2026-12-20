@@ -540,6 +540,7 @@ body {
 .nz-gauge__src { text-align: center; margin-top: -6px; }
 .nz-gauge__src p { margin: 2px 0 0; }
 .nz-hubnote { margin: 0; }
+.nz-flowline { margin: 8px 0 0; text-align: center; }
 .nz-src-inline { margin-left: 4px; font-size: var(--nz-fs-caption); font-weight: 400; color: var(--nz-muted); }
 
 /* Noah Monitoring app layout. Builds on the tokens and primitives in noah.css. See DESIGN.md. */

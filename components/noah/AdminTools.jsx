@@ -26,6 +26,7 @@ export function AdminTools({ plant }) {
   const [err, setErr] = useState("");
   const [sweep, setSweep] = useState(null);
   const [sweeping, setSweeping] = useState("");
+  const [live, setLive] = useState({ busy: false, key: null, error: "" });
   const [scan, setScan] = useState({ busy: false, text: "", error: false });
 
   // Bounded endpoint sweep (up to ~50 s). The full result is saved server side (noah_diagnostics, site_name "sweep:<group>").
@@ -59,6 +60,16 @@ export function AdminTools({ plant }) {
       }
       setScan({ busy: false, text: found.size ? `Saved ${found.size} parameters. Tell Claude.` : "Sol-Ark answered no parameter ids. Check the saved paramscan diagnostics, then tell Claude.", error: !found.size });
     } catch (e) { setScan({ busy: false, text: e.message || "Scan failed", error: true }); }
+  }
+
+  // Saves a "livecheck" row (plant flow raw, inverter blocks, Comm Hub reading, balance residual and gate) and shows the five key numbers.
+  async function checkLive() {
+    if (!plant) return;
+    setLive({ busy: true, key: null, error: "" });
+    try {
+      const r = await noahApi("livecheck", { plantId: plant.id });
+      setLive({ busy: false, key: r.key || {}, error: "", saved: Boolean(r.id) });
+    } catch (e) { setLive({ busy: false, key: null, error: e.message || "Check failed" }); }
   }
 
   async function diag() {
@@ -97,6 +108,24 @@ export function AdminTools({ plant }) {
         <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={diag} disabled={busy || !plant}>
           <Icon name="download" size={16} />{plant ? `Download diagnostics for ${plant.name}` : "Open a plant first"}
         </button>
+      </section>
+      <section>
+        <h3 className="nz-section">Live readings</h3>
+        <p className="nz-small nz-muted" style={{ marginBottom: 10 }}>Reads the plant flow, every inverter and the Comm Hub at the same moment, checks that the inverter side balances, and saves it.</p>
+        <button type="button" className="nz-btn nz-btn--secondary nz-btn--wrap" onClick={checkLive} disabled={live.busy || !plant}>{live.busy ? "Checking..." : "Check live readings"}</button>
+        <div aria-live="polite">
+          {live.error ? <p className="nz-formerr" style={{ marginTop: 10 }} role="alert">{live.error}</p> : null}
+          {live.key ? (
+            <>
+              <p className="nz-small" style={{ marginTop: 10 }}>{live.saved ? "Saved. Tell Claude." : "Not saved."}</p>
+              <ul className="nz-group" aria-label="Key numbers">
+                {[["Home", live.key.homeW], ["Solar", live.key.solarW], ["Inverter battery (+ discharging)", live.key.inverterBatteryW], ["Comm Hub bank (+ charging)", live.key.hubBankW], ["Balance residual", live.key.residualW]].map(([label, v]) => (
+                  <li key={label} className="nz-row"><span className="nz-row__label">{label}</span><span className="nz-row__value nz-num">{Number.isFinite(v) ? `${Math.round(v).toLocaleString()} W` : "n/a"}</span></li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
       </section>
       <section>
         <h3 className="nz-section">Endpoint probes</h3>

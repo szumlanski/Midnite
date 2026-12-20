@@ -1,7 +1,7 @@
 import { encryptCred } from "@/lib/noah/crypto";
 import { login, BASES, normalizePlants, normalizeInverters, normalizeFlow, normalizeEnergy, normalizeBattery, normalizeRealtimeBlock, balanceLoad, SolArkError } from "@/lib/noah/solark";
 import { supabaseAdmin, getNoahUser, listAccounts, getAccount, withClient, dropSession } from "@/lib/noah/server";
-import { captureDiagnostics } from "@/lib/noah/diag";
+import { captureDiagnostics, captureLiveCheck } from "@/lib/noah/diag";
 import { fetchEvents, buildEvents } from "@/lib/noah/events";
 import { siteDay } from "@/lib/noah/sitetime";
 import { resolveSite } from "@/lib/noah/siteclock";
@@ -186,7 +186,7 @@ export default async function handler(req, res) {
       // Comm Hub (null fields when unlinked). The external charger estimate needs the whole plant's battery power, so not for a subset.
       const hub = await loadHubState(sb, id);
       data.hub = hub;
-      if (hub.linked && hubUsable(hub) && !data.selection && data.flow) data.flow = { ...data.flow, external: externalChargeW({ hubW: hub.powerW, batteryW: data.flow.battery, ageSec: hub.ageSec }) };
+      if (hub.linked && hubUsable(hub) && !data.selection && data.flow) { const f = data.flow; data.flow = { ...f, external: externalChargeW({ hubW: hub.powerW, batteryW: f.battery, ageSec: hub.ageSec, pv: f.pv, micro: f.micro, grid: f.grid, gen: f.gen, load: f.load }) }; }
       return res.json(data);
     }
     // faults {plantId, sn?, from?, to?, tzOffsetMin?} -> {site:{offsetMinutes,label,tz?,source:"iana"|"derived"|"fallback"}, now, active:[{id,sn,code:"F41",name,message,startedAt,time(local string),timeLocal,at(UTC ms),status,eventType,eventTypes,extra}],
@@ -309,9 +309,21 @@ export default async function handler(req, res) {
       const d = await withClient(acct, (c) => c.inverterSettings(String(body.sn)));
       return res.json({ sn: body.sn, settings: d });
     }
+    // livecheck {plantId} (admin) -> {id, key:{homeW, solarW, inverterBatteryW, hubBankW, residualW}, payload}
+    //   Plant flow raw fields, each inverter's normalized blocks, the Comm Hub reading, the balance residual and the gate result in one response. Saved as "livecheck".
+    if (action === "livecheck") {
+      if (!isAdmin) return res.status(403).json({ error: "Admin only" });
+      const plantId = String(body.plantId || "");
+      if (!plantId) return res.status(400).json({ error: "plantId required" });
+      const hub = await loadHubState(sb, plantId);
+      const payload = await withClient(acct, (c) => captureLiveCheck(c, plantId, hub));
+      const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: "livecheck", payload }).select("id").single();
+      return res.json({ id: data?.id, key: payload.key, payload });
+    }
     if (action === "diagnostics") {
       if (!isAdmin) return res.status(403).json({ error: "Admin only" });
-      const payload = await withClient(acct, (c) => captureDiagnostics(c, String(body.plantId), ymd()));
+      const hub = await loadHubState(sb, String(body.plantId));
+      const payload = await withClient(acct, async (c) => ({ ...(await captureDiagnostics(c, String(body.plantId), ymd())), live: await captureLiveCheck(c, String(body.plantId), hub) }));
       const { data } = await sb.from("noah_diagnostics").insert({ user_id: user.id, site_name: body.siteName || null, payload }).select("id").single();
       return res.json({ id: data?.id, payload });
     }

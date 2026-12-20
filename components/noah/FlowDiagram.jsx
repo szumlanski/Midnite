@@ -75,7 +75,7 @@ export function FlowDiagram({ flow, count = 1 }) {
       <Node cx={70} cy={84} icon="sun" title="Solar" value={<Power w={f.pv} svg />} sub={isNum(f.micro) && f.micro > ACTIVE_W ? "incl. micro inverter" : null} above />
       <Node cx={370} cy={84} icon="grid" title={gridLabel} value={<Power w={isNum(gridW) ? Math.abs(gridW) : null} svg />} above />
       <Node cx={70} cy={306} icon="battery" title={batLabel} value={<Power w={isNum(batW) ? Math.abs(batW) : null} svg />} sub={soc ? <>{soc} charged</> : null} />
-      <Node cx={370} cy={306} icon="home" title="Home" value={<Power w={f.load} svg />} />
+      <Node cx={370} cy={306} icon="home" title="Home" value={<Power w={f.load} svg />} sub={f.homeNote ? "readings differ" : null} />
       {showGen ? <Node cx={220} cy={84} icon="bolt" title="Generator" value={<Power w={gen} svg />} above /> : null}
       {showExt ? <Node cx={220} cy={306} icon="plug" title="External chargers (est.)" value={<Power w={f.extW} svg />} sub={f.extLow ? "low confidence" : null} /> : null}
     </svg>
